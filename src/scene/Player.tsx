@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Monk, newRig } from './npc/Monk'
-import { heldKeys, now, player, clearAction } from '../lib/player'
+import { heldKeys, joystick, now, player, clearAction } from '../lib/player'
 import { tryMove } from '../lib/navigation'
 import { zoneAt } from '../lib/zones'
 import { useStore } from '../store'
@@ -98,13 +98,21 @@ export function Player() {
     // finish timed actions
     if (player.action !== 'none' && player.action !== 'sit' && t > player.actionUntil) clearAction()
 
-    // keyboard input, relative to the camera
+    // keyboard / joystick input, relative to the camera
     let kx = 0
     let kz = 0
+    let throttle = 1
     for (const code of heldKeys) {
       const [x, z] = MOVE_KEYS[code]
       kx += x
       kz += z
+    }
+    const jMag = Math.hypot(joystick.x, joystick.y)
+    if (joystick.active && jMag > 0.15) {
+      kx += joystick.x
+      kz += joystick.y
+      // a small push walks slowly, a full push walks at normal speed
+      if (!heldKeys.size) throttle = Math.min(1, (jMag - 0.15) / 0.75 + 0.3)
     }
     let mx = 0
     let mz = 0
@@ -117,9 +125,9 @@ export function Player() {
       // forward = camera direction, right = forward x up
       mx = camDir.x * kz - camDir.z * kx
       mz = camDir.z * kz + camDir.x * kx
-      const l = Math.hypot(mx, mz)
-      mx /= l
-      mz /= l
+      const l = Math.hypot(mx, mz) || 1
+      mx = (mx / l) * throttle
+      mz = (mz / l) * throttle
     } else if (player.target && player.action === 'none') {
       const dx = player.target.x - player.pos.x
       const dz = player.target.z - player.pos.z
@@ -148,7 +156,7 @@ export function Player() {
       let moved = false
       for (let i = 0; i < steps; i++) moved = tryMove(player.pos, (mx * WALK_SPEED * dt) / steps, (mz * WALK_SPEED * dt) / steps) || moved
       player.yaw = turnTowards(player.yaw, Math.atan2(mx, mz), Math.min(1, dt * 10))
-      s.phase += dt * 7.5
+      s.phase += dt * 7.5 * Math.hypot(mx, mz)
       // give up on a click target we cannot reach
       s.stuck = moved ? 0 : s.stuck + dt
       if (s.stuck > 0.4 && player.target) {

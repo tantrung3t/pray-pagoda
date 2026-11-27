@@ -22,7 +22,7 @@ Open http://localhost:5173. Production build: `npm run build` (output in `dist/`
 ## MVP features
 
 - **3D scene**: three-entrance gate, paved courtyard, main hall with a two-tier upturned roof, Buddha statue, incense burner, bell tower, lotus pond with a stone bridge and koi, bodhi trees, bamboo, distant mountains.
-- **Player character**: you are a lay visitor in a grey-blue robe. Click/tap the ground to walk there, or use WASD / arrow keys; the third-person camera follows and can be orbited and zoomed. Collisions keep you out of walls, statues, trees and water; the main hall is entered by its front steps. A quick-travel menu (🗺️) jumps to any area.
+- **Player character**: you are a lay visitor in a grey-blue robe. Click/tap the ground to walk there, use WASD / arrow keys, or on touch screens the virtual joystick (analog: a small push walks slowly); the third-person camera follows and can be orbited and zoomed. Collisions keep you out of walls, statues, trees and water; the main hall is entered by its front steps. A quick-travel menu (🗺️) jumps to any area.
 - **Contextual activities**: actions only appear when you stand next to something you can do — light incense at the burner, chant or prostrate at the altar, ring the bell, hang a wish, release a lantern at the landing, sit by the lotus pond, or talk to a monk. The character acts them out (praying with incense, bowing, sitting, kneeling, tossing the ribbon).
 - **Incense**: light 1, 3 or 5 sticks with an intention and a sample prayer using today's lunar date. Sticks **burn down in real time (20 minutes)** with smoke and persist across reloads (localStorage).
 - **Bell**: the wooden striker swings into the bell, the bell sways and rings.

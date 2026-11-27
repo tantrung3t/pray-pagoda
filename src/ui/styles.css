@@ -225,3 +225,23 @@ textarea {
 @media (max-width: 640px) {
   .travel-menu { position: fixed; top: 112px; left: 16px; right: 16px; min-width: 0; }
 }
+
+/* ---------- Virtual joystick (touch screens) ---------- */
+.joystick {
+  position: absolute; left: 20px; bottom: calc(22px + env(safe-area-inset-bottom)); width: 124px; height: 124px;
+  border-radius: 50%; background: rgba(30, 20, 14, 0.38); border: 1.5px solid rgba(232, 193, 94, 0.45);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); touch-action: none; user-select: none;
+  display: grid; place-items: center; pointer-events: auto;
+}
+.joystick-knob {
+  width: 54px; height: 54px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 35% 30%, #f6dc8a, #c9902a 70%); border: 1px solid #f2cf6e;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+/* keep activity prompts clear of the stick */
+.hud-bottom.with-stick { align-items: flex-end; padding-left: 160px; }
+.hud-bottom.with-stick .prompt { max-width: calc(100vw - 176px); }
+@media (max-width: 360px) {
+  .joystick { width: 108px; height: 108px; }
+  .hud-bottom.with-stick { padding-left: 140px; }
+}

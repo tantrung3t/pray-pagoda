@@ -4,6 +4,7 @@ import { PLACES } from '../lib/hotspots'
 import { zoneById } from '../lib/zones'
 import { runAction } from '../lib/activities'
 import { clearAction, teleport } from '../lib/player'
+import { Joystick, useTouchDevice } from './Joystick'
 import { lunarLabel, lunarOccasion, solarToLunar } from '../lib/lunar'
 import { setMuted } from '../lib/audio'
 import { setMusicOn } from '../lib/music'
@@ -33,6 +34,7 @@ export function Hud() {
   const occasion = lunarOccasion(lunar)
   const [hint, setHint] = useState(true)
   const [travelOpen, setTravelOpen] = useState(false)
+  const touch = useTouchDevice()
   const [fading, setFading] = useState(false)
   const zone = s.nearZone ? zoneById(s.nearZone) : null
 
@@ -114,11 +116,16 @@ export function Hud() {
         </div>
       )}
 
-      {hint && <div className="hint">Nhấp xuống đất để đi · W A S D hoặc phím mũi tên · Kéo để xoay camera</div>}
+      {hint && (
+        <div className="hint">
+          {touch ? 'Kéo cần điều khiển hoặc chạm xuống đất để đi · Vuốt màn hình để xoay camera' : 'Nhấp xuống đất để đi · W A S D hoặc phím mũi tên · Kéo để xoay camera'}
+        </div>
+      )}
+      {touch && s.panel === null && <Joystick />}
       {s.toast && <div className="toast">{s.toast}</div>}
       {fading && <div className="fade" />}
 
-      <footer className="hud-bottom" hidden={s.panel !== null}>
+      <footer className={touch ? 'hud-bottom with-stick' : 'hud-bottom'} hidden={s.panel !== null}>
         {s.sitting ? (
           <div className="prompt">
             <div className="prompt-title">🧘 Đang ngồi tĩnh tâm</div>

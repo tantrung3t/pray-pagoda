@@ -56,3 +56,6 @@ export function teleport(x: number, z: number, yaw: number) {
 
 /** Keys currently held for keyboard movement. */
 export const heldKeys = new Set<string>()
+
+/** Virtual joystick on touch screens: x = right, y = forward, each in -1..1. */
+export const joystick = { x: 0, y: 0, active: false }
