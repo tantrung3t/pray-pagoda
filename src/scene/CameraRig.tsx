@@ -16,14 +16,18 @@ export function CameraRig() {
   const camera = useThree((s) => s.camera)
   const entered = useStore((s) => s.entered)
   const lastTeleport = useRef(-1)
+  const frozen = useRef(false)
 
   // dev-only hook so automated screenshots can place the camera
   useEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__player = player
-    w.__look = (cam: number[]) => {
+    // place the camera freely (stops following the player until the page reloads)
+    w.__look = (cam: number[], target?: number[]) => {
+      frozen.current = true
       camera.position.set(cam[0], cam[1], cam[2])
+      if (target) controls.current?.target.set(target[0], target[1], target[2])
       controls.current?.update()
     }
   }, [camera])
@@ -39,6 +43,7 @@ export function CameraRig() {
       c.update()
       return
     }
+    if (frozen.current) return
     if (lastTeleport.current !== player.teleportNonce) {
       // snap behind the player
       lastTeleport.current = player.teleportNonce
