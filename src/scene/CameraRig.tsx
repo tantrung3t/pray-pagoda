@@ -14,6 +14,7 @@ const tmp = new THREE.Vector3()
 export function CameraRig() {
   const controls = useRef<OrbitControlsImpl>(null)
   const camera = useThree((s) => s.camera)
+  const gl = useThree((s) => s.gl)
   const entered = useStore((s) => s.entered)
   const lastTeleport = useRef(-1)
   const frozen = useRef(false)
@@ -23,6 +24,7 @@ export function CameraRig() {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__player = player
+    w.__gl = gl
     // place the camera freely (stops following the player until the page reloads)
     w.__look = (cam: number[], target?: number[]) => {
       frozen.current = true
@@ -30,7 +32,7 @@ export function CameraRig() {
       if (target) controls.current?.target.set(target[0], target[1], target[2])
       controls.current?.update()
     }
-  }, [camera])
+  }, [camera, gl])
 
   useFrame((_, dt) => {
     const c = controls.current

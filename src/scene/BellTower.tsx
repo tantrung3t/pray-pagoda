@@ -94,7 +94,7 @@ export function BellTower({ position }: { position: [number, number, number] }) 
           <Roof width={5.6} depth={5.6} height={1.5} lift={0.75} ridge={0.1} />
         </group>
         {/* bronze bell */}
-        <group ref={bell} position={[0, H - 0.05, 0]} {...hover}>
+        <group ref={bell} position={[0, H - 0.05, 0]} userData={{ dynamic: true }} {...hover}>
           <mesh geometry={bellGeom} material={M.bronze} castShadow />
           <mesh position={[0, 0.05, 0]} material={M.bronze}>
             <torusGeometry args={[0.1, 0.035, 8, 16]} />
@@ -107,7 +107,7 @@ export function BellTower({ position }: { position: [number, number, number] }) 
           ))}
         </group>
         {/* hanging wooden striker */}
-        <group ref={striker} position={[1.15, H - 0.05, 0]} {...hover}>
+        <group ref={striker} position={[1.15, H - 0.05, 0]} userData={{ dynamic: true }} {...hover}>
           {[-0.25, 0.25].map((z) => (
             <mesh key={z} position={[0, -0.45, z]}>
               <cylinderGeometry args={[0.008, 0.008, 0.9, 4]} />

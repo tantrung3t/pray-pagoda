@@ -133,6 +133,7 @@ function Ribbon({ point, seed, wish }: { point: THREE.Vector3; seed: number; wis
   return (
     <group
       ref={group}
+      userData={{ dynamic: true }}
       position={point}
       onClick={(e) => {
         if (!wish) return

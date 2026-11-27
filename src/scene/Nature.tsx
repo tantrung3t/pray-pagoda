@@ -15,8 +15,8 @@ function rng(seed: number) {
 }
 
 /** Large tree (photo-scanned); `scale` 1 is about 9 m tall. */
-export function Tree({ position, scale = 1, seed = 1 }: { position: [number, number, number]; scale?: number; seed?: number; dark?: boolean }) {
-  return <RealTree position={position} size={9 * scale} seed={seed} />
+export function Tree({ position, scale = 1, seed = 1, shadows = true }: { position: [number, number, number]; scale?: number; seed?: number; dark?: boolean; shadows?: boolean }) {
+  return <RealTree position={position} size={9 * scale} seed={seed} shadows={shadows} />
 }
 
 /** Bamboo clump. */

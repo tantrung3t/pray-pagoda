@@ -11,6 +11,7 @@ import { Tree, Bamboo, Mountains, Fireflies, Rocks, Banyan } from './Nature'
 import { River, WaterSound } from './River'
 import { WishTree } from './WishTree'
 import { Npcs } from './npc/Npcs'
+import { StaticMerge } from './StaticMerge'
 import { Undergrowth, type ModelName } from './Vegetation'
 import { POND } from '../lib/layout'
 import { Ground } from './Ground'
@@ -55,18 +56,26 @@ export function Experience() {
 
       <Ground />
       <Mountains />
-      <BoundaryWall />
 
-      <MainHall position={[0, 0, -12]}>
-        <Altar position={[0, 0, -3.2]} />
-      </MainHall>
-      <Gate position={[0, 0, 17]} />
+      <StaticMerge>
+        <BoundaryWall />
+        <MainHall position={[0, 0, -12]}>
+          <Altar position={[0, 0, -3.2]} />
+        </MainHall>
+        <Gate position={[0, 0, 17]} />
+      </StaticMerge>
       <IncenseBurner position={[0, 0, -1.5]} />
-      <BellTower position={[-13, 0, 2]} />
+      <StaticMerge>
+        <BellTower position={[-13, 0, 2]} />
+      </StaticMerge>
       <LotusPond />
 
-      <Banyan />
-      <WishTree />
+      <StaticMerge>
+        <Banyan />
+      </StaticMerge>
+      <StaticMerge>
+        <WishTree />
+      </StaticMerge>
       <Npcs />
       <River />
       <WaterSound />
@@ -74,7 +83,7 @@ export function Experience() {
       <Tree position={[7.5, 0, -18]} scale={1.05} seed={22} dark />
       <Tree position={[-9, 0, -18]} scale={1.1} seed={23} />
       {OUTER_TREES.map(([x, z, s, seed]) => (
-        <Tree key={seed} position={[x, 0, z]} scale={s} seed={seed} dark={seed % 3 === 0} />
+        <Tree key={seed} position={[x, 0, z]} scale={s} seed={seed} shadows={false} />
       ))}
       <Bamboo position={[-17.5, 0, -21]} count={11} seed={1} />
       <Bamboo position={[17.5, 0, -21]} count={10} seed={2} />

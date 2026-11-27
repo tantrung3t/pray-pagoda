@@ -5,6 +5,7 @@ import { zoneById } from '../lib/zones'
 import { runAction } from '../lib/activities'
 import { clearAction, teleport } from '../lib/player'
 import { Joystick, useTouchDevice } from './Joystick'
+import { QUALITY, type Quality } from '../lib/quality'
 import { lunarLabel, lunarOccasion, solarToLunar } from '../lib/lunar'
 import { setMuted } from '../lib/audio'
 import { setMusicOn } from '../lib/music'
@@ -86,6 +87,19 @@ export function Hud() {
               </button>
             ))}
           </div>
+          <button
+            className="chip icon"
+            aria-label={`Chất lượng đồ hoạ: ${QUALITY[s.quality].label}`}
+            title={`Chất lượng đồ hoạ: ${QUALITY[s.quality].label} (bấm để đổi)`}
+            onClick={() => {
+              const order: Quality[] = ['high', 'medium', 'low']
+              const next = order[(order.indexOf(s.quality) + 1) % order.length]
+              s.setQuality(next)
+              s.showToast(`Chất lượng đồ hoạ: ${QUALITY[next].label}`)
+            }}
+          >
+            ⚙️
+          </button>
           <button
             className={s.music ? 'chip icon' : 'chip icon off'}
             aria-label={s.music ? 'Tắt nhạc thiền' : 'Bật nhạc thiền'}

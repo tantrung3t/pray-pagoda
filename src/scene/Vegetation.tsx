@@ -1,10 +1,10 @@
 // Photo-scanned CC0 vegetation and rocks from Poly Haven (see public/models/CREDITS.md).
 import { useMemo } from 'react'
-import { useGLTF, Clone } from '@react-three/drei'
+import { useGLTF, Clone, Detailed } from '@react-three/drei'
 import * as THREE from 'three'
 
 const url = (name: string) => `${import.meta.env.BASE_URL}models/${name}.glb`
-export const MODELS = ['jacaranda_tree', 'shrub_03', 'shrub_04', 'fern_02', 'boulder_01', 'rock_moss_set_01'] as const
+export const MODELS = ['jacaranda_tree', 'jacaranda_tree_lod1', 'shrub_03', 'shrub_04', 'fern_02', 'boulder_01', 'rock_moss_set_01'] as const
 export type ModelName = (typeof MODELS)[number]
 MODELS.forEach((m) => useGLTF.preload(url(m)))
 
@@ -18,8 +18,6 @@ function useModel(name: ModelName) {
     scene.traverse((o) => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
-      m.castShadow = true
-      m.receiveShadow = true
       const mats = Array.isArray(m.material) ? m.material : [m.material]
       for (const mat of mats as THREE.MeshStandardMaterial[]) {
         if (mat.transparent || mat.alphaTest > 0 || /leaves|shrub|fern/i.test(mat.name)) {
@@ -40,14 +38,23 @@ function useModel(name: ModelName) {
 
 type Placement = { position: [number, number, number]; scale?: number; rotation?: number }
 
-export function Model({ name, position, scale = 1, rotation = 0 }: { name: ModelName } & Placement) {
+export function Model({ name, position, scale = 1, rotation = 0, shadows = true }: { name: ModelName; shadows?: boolean } & Placement) {
   const scene = useModel(name)
-  return <Clone object={scene} position={position} scale={scale} rotation={[0, rotation, 0]} />
+  return <Clone object={scene} position={position} scale={scale} rotation={[0, rotation, 0]} castShadow={shadows} receiveShadow />
 }
 
 /** A large tree; `size` is roughly its height in metres. */
-export function RealTree({ position, size = 9, seed = 1 }: { position: [number, number, number]; size?: number; seed?: number }) {
-  return <Model name="jacaranda_tree" position={position} scale={size / 19.3} rotation={seed * 2.39} />
+export function RealTree({ position, size = 9, seed = 1, shadows = true }: { position: [number, number, number]; size?: number; seed?: number; shadows?: boolean }) {
+  const scale = size / 19.3
+  // full detail up close, a lighter version (fewer leaf cards and branches) further away
+  return (
+    <group userData={{ dynamic: true }}>
+      <Detailed distances={[0, 30]} position={position}>
+        <Model name="jacaranda_tree" position={[0, 0, 0]} scale={scale} rotation={seed * 2.39} shadows={shadows} />
+        <Model name="jacaranda_tree_lod1" position={[0, 0, 0]} scale={scale} rotation={seed * 2.39} shadows={shadows} />
+      </Detailed>
+    </group>
+  )
 }
 
 function rand(seed: number) {

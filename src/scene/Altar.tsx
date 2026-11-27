@@ -20,7 +20,7 @@ function Candle({ position }: { position: [number, number, number] }) {
     flame.current.scale.set(1, 1 + Math.sin(t * 13) * 0.12 + Math.sin(t * 7.3) * 0.08, 1)
   })
   return (
-    <group position={position}>
+    <group position={position} userData={{ dynamic: true }}>
       <mesh position={[0, 0.15, 0]}>
         <cylinderGeometry args={[0.045, 0.05, 0.3, 10]} />
         <meshStandardMaterial color="#c8332a" />

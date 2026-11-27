@@ -6,6 +6,7 @@ import { WaterMaterial } from './WaterMaterial'
 import { petalGeom } from './LotusPond'
 import { SpeechBubble } from './SpeechBubble'
 import { onGroundClick } from './groundClick'
+import { StaticMerge } from './StaticMerge'
 import { DOCK, RIVER, lanternPosition, riverZ } from '../lib/river'
 import { world } from '../lib/world'
 import { setWaterProximity } from '../lib/audio'
@@ -271,7 +272,9 @@ export function River() {
         <WaterMaterial flow={[0.35, 0]} opacity={0.92} deep="#2a3f36" repeat={1} />
       </mesh>
       <Reeds />
-      <Dock />
+      <StaticMerge>
+        <Dock />
+      </StaticMerge>
       <FlowerLanterns />
     </group>
   )

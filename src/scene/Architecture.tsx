@@ -40,7 +40,7 @@ export function Lantern({ position, scale = 1 }: { position: [number, number, nu
     if (ref.current) ref.current.rotation.z = Math.sin(clock.elapsedTime * 0.8 + seed) * 0.04
   })
   return (
-    <group position={position} scale={scale} ref={ref}>
+    <group position={position} scale={scale} ref={ref} userData={{ dynamic: true }}>
       <mesh position={[0, -0.25, 0]}>
         <cylinderGeometry args={[0.008, 0.008, 0.5, 4]} />
         <meshBasicMaterial color="#222" />

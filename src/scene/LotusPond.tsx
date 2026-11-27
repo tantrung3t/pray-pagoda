@@ -6,6 +6,7 @@ import { world } from '../lib/world'
 import { Smoke } from './Smoke'
 import { WaterMaterial } from './WaterMaterial'
 import { rockGeometry } from './Vegetation'
+import { StaticMerge } from './StaticMerge'
 
 import { POND, FALLS } from '../lib/layout'
 export { POND, FALLS }
@@ -111,52 +112,78 @@ const petalMatWhite = new THREE.MeshStandardMaterial({ color: '#fbeef2', emissiv
 const podMat = new THREE.MeshStandardMaterial({ color: '#e3c94a', roughness: 0.6 })
 const stemMat = new THREE.MeshStandardMaterial({ color: '#4f7f33', roughness: 0.8 })
 
-/** Lotus flower: petals open with the time of day, in full bloom in the morning and closed by evening. */
-function Lotus({ position, height, white, bud }: { position: [number, number]; height: number; white: boolean; bud: boolean }) {
-  const rings = useRef<THREE.Group[]>([])
-  const seed = useMemo(() => Math.random(), [])
-  const layout = [
-    { n: 8, open: 1.25, closed: 0.18, y: 0 },
-    { n: 8, open: 0.85, closed: 0.1, y: 0.01 },
-    { n: 6, open: 0.45, closed: 0.05, y: 0.02 },
-  ]
+const PETAL_RINGS = [
+  { n: 8, open: 1.25, closed: 0.18, y: 0 },
+  { n: 8, open: 0.85, closed: 0.1, y: 0.01 },
+  { n: 6, open: 0.45, closed: 0.05, y: 0.02 },
+]
+
+interface LotusSpec {
+  position: [number, number]
+  height: number
+  white: boolean
+  bud: boolean
+}
+
+/**
+ * All lotus flowers. Petals are two instanced meshes (pink and white) re-posed every frame:
+ * they open with the time of day, in full bloom in the morning and closed by evening.
+ * Stems and seed pods are static.
+ */
+function LotusFlowers({ lotuses }: { lotuses: LotusSpec[] }) {
+  const pink = useRef<THREE.InstancedMesh>(null)
+  const white = useRef<THREE.InstancedMesh>(null)
+  const seeds = useMemo(() => lotuses.map(() => Math.random()), [lotuses])
+  const perFlower = PETAL_RINGS.reduce((n, r) => n + r.n, 0)
+  const counts = useMemo(() => ({ pink: lotuses.filter((l) => !l.white).length * perFlower, white: lotuses.filter((l) => l.white).length * perFlower }), [lotuses, perFlower])
+  const tmp = useMemo(() => ({ head: new THREE.Matrix4(), ring: new THREE.Matrix4(), petal: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), v: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), offset: new THREE.Matrix4().makeTranslation(0, 0, 0.02) }), [])
+
   useFrame(({ clock }) => {
     const h = world.hour
     // opens 5-8h, fully open until 14h, closes by 18h
-    let openness = h < 5 ? 0 : h < 8 ? (h - 5) / 3 : h < 14 ? 1 : h < 18 ? 1 - (h - 14) / 4 : 0
-    openness = bud ? openness * 0.15 : 0.15 + openness * 0.85
-    const breathe = Math.sin(clock.elapsedTime * 0.6 + seed * 10) * 0.02
-    rings.current.forEach((g, ri) => {
-      if (!g) return
-      const L = layout[ri]
-      const tilt = L.closed + (L.open - L.closed) * openness + breathe
-      g.children.forEach((c) => (c.children[0].rotation.x = tilt))
+    const day = h < 5 ? 0 : h < 8 ? (h - 5) / 3 : h < 14 ? 1 : h < 18 ? 1 - (h - 14) / 4 : 0
+    let ip = 0
+    let iw = 0
+    lotuses.forEach((l, li) => {
+      const seed = seeds[li]
+      const openness = l.bud ? day * 0.15 : 0.15 + day * 0.85
+      const breathe = Math.sin(clock.elapsedTime * 0.6 + seed * 10) * 0.02
+      tmp.head.compose(tmp.v.set(l.position[0], WATER_Y + l.height, l.position[1]), tmp.q.setFromEuler(tmp.e.set(0, seed * 6, 0)), tmp.one)
+      PETAL_RINGS.forEach((L, ri) => {
+        const tilt = L.closed + (L.open - L.closed) * openness + breathe
+        for (let i = 0; i < L.n; i++) {
+          tmp.ring.compose(tmp.v.set(0, L.y, 0), tmp.q.setFromEuler(tmp.e.set(0, (i / L.n) * Math.PI * 2 + ri * 0.4, 0)), tmp.one)
+          // the petal pivots at its base: rotate first, then offset
+          tmp.petal.makeRotationX(tilt).multiply(tmp.offset)
+          const m = tmp.ring.premultiply(tmp.head).multiply(tmp.petal)
+          if (l.white) white.current?.setMatrixAt(iw++, m)
+          else pink.current?.setMatrixAt(ip++, m)
+        }
+      })
     })
+    if (pink.current) pink.current.instanceMatrix.needsUpdate = true
+    if (white.current) white.current.instanceMatrix.needsUpdate = true
   })
+
   return (
-    <group position={[position[0], WATER_Y, position[1]]}>
-      <mesh position={[0, height / 2, 0]} material={stemMat}>
-        <cylinderGeometry args={[0.012, 0.016, height, 5]} />
-      </mesh>
-      <group position={[0, height, 0]} rotation={[0, seed * 6, 0]}>
-        {layout.map((L, ri) => (
-          <group key={ri} ref={(g) => { if (g) rings.current[ri] = g }} position={[0, L.y, 0]}>
-            {Array.from({ length: L.n }, (_, i) => (
-              <group key={i} rotation={[0, (i / L.n) * Math.PI * 2 + ri * 0.4, 0]}>
-                <group>
-                  <mesh geometry={petalGeom} material={white ? petalMatWhite : petalMat} position={[0, 0, 0.02]} castShadow />
-                </group>
-              </group>
-            ))}
+    <>
+      <instancedMesh ref={pink} args={[petalGeom, petalMat, counts.pink]} castShadow frustumCulled={false} />
+      <instancedMesh ref={white} args={[petalGeom, petalMatWhite, counts.white]} castShadow frustumCulled={false} />
+      <StaticMerge>
+        {lotuses.map((l, i) => (
+          <group key={i} position={[l.position[0], WATER_Y, l.position[1]]}>
+            <mesh position={[0, l.height / 2, 0]} material={stemMat}>
+              <cylinderGeometry args={[0.012, 0.016, l.height, 5]} />
+            </mesh>
+            {!l.bud && (
+              <mesh position={[0, l.height + 0.05, 0]} material={podMat}>
+                <cylinderGeometry args={[0.05, 0.035, 0.06, 12]} />
+              </mesh>
+            )}
           </group>
         ))}
-        {!bud && (
-          <mesh position={[0, 0.05, 0]} material={podMat}>
-            <cylinderGeometry args={[0.05, 0.035, 0.06, 12]} />
-          </mesh>
-        )}
-      </group>
-    </group>
+      </StaticMerge>
+    </>
   )
 }
 
@@ -307,10 +334,9 @@ export function LotusPond() {
       <LilyPads />
       <Koi />
       <Waterfall />
-      {lotuses.map((l, i) => (
-        <Lotus key={i} {...l} />
-      ))}
+      <LotusFlowers lotuses={lotuses} />
       {/* small arched stone bridge across the pond */}
+      <StaticMerge>
       <group position={[POND.x - 1.2, 0, POND.z]} rotation={[0, 0.2, 0]}>
         {Array.from({ length: 9 }, (_, i) => {
           const t = i / 8 - 0.5
@@ -321,6 +347,7 @@ export function LotusPond() {
           )
         })}
       </group>
+      </StaticMerge>
     </group>
   )
 }

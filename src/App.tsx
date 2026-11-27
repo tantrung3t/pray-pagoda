@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { Canvas } from '@react-three/fiber'
+import { PerformanceMonitor } from '@react-three/drei'
 import { Experience } from './scene/Experience'
 import { Intro } from './ui/Intro'
 import { Hud } from './ui/Hud'
@@ -26,6 +27,16 @@ export default function App() {
           gl.shadowMap.type = THREE.PCFShadowMap
         }}
       >
+        {/* step the graphics quality down once if the device cannot keep up (~40 fps) */}
+        <PerformanceMonitor
+          bounds={() => [40, 120]}
+          flipflops={2}
+          onDecline={() => {
+            const st = useStore.getState()
+            if (st.quality === 'high') st.setQuality('medium')
+            else if (st.quality === 'medium') st.setQuality('low')
+          }}
+        />
         <Suspense fallback={null}>
           <Experience />
         </Suspense>
