@@ -8,7 +8,7 @@ import { world } from '../lib/world'
 export function Column({ position, height, radius = 0.17, material = M.lacquer }: { position: [number, number, number]; height: number; radius?: number; material?: THREE.Material }) {
   return (
     <group position={position}>
-      {/* chân tảng đá */}
+      {/* stone column base */}
       <mesh position={[0, 0.1, 0]} material={M.stonePlain} castShadow receiveShadow>
         <cylinderGeometry args={[radius * 1.7, radius * 1.9, 0.2, 12]} />
       </mesh>
@@ -29,7 +29,7 @@ export function Plaque({ text, position, width = 2.4, height = 0.6 }: { text: st
   )
 }
 
-/** Đèn lồng đỏ – sáng lên về đêm. */
+/** Red lantern that glows at night. */
 export function Lantern({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c42a1c', emissive: '#ff5a2a', emissiveIntensity: 0.2, roughness: 0.6 }), [])
   const seed = useMemo(() => Math.random() * 10, [])
@@ -71,7 +71,7 @@ function Steps({ position, width, count = 3, rise = 0.27, run = 0.4 }: { positio
   )
 }
 
-/** Tường có các ô cửa. openings: [tâm x, bề rộng] */
+/** Wall with door openings. openings: [center x, width] */
 function WallWithDoors({ width, height, z, openings, doorHeight }: { width: number; height: number; z: number; openings: [number, number][]; doorHeight: number }) {
   const pieces: { x: number; w: number }[] = []
   let cursor = -width / 2
@@ -93,7 +93,7 @@ function WallWithDoors({ width, height, z, openings, doorHeight }: { width: numb
           <mesh position={[cx, doorHeight + (height - doorHeight) / 2, 0]} material={M.wall} castShadow>
             <boxGeometry args={[w, height - doorHeight, 0.3]} />
           </mesh>
-          {/* khung cửa gỗ son */}
+          {/* red lacquered door frame */}
           <mesh position={[cx, doorHeight + 0.06, 0]} material={M.lacquer}>
             <boxGeometry args={[w + 0.1, 0.14, 0.36]} />
           </mesh>
@@ -102,7 +102,7 @@ function WallWithDoors({ width, height, z, openings, doorHeight }: { width: numb
               <boxGeometry args={[0.12, doorHeight, 0.36]} />
             </mesh>
           ))}
-          {/* cánh cửa mở hé vào trong */}
+          {/* door leaves, half open inwards */}
           {[-1, 1].map((s) => (
             <mesh key={`d${s}`} position={[cx + s * (w / 2 - 0.05), doorHeight / 2, -w / 4]} rotation={[0, s * 1.35, 0]} material={M.lacquer}>
               <boxGeometry args={[w / 2, doorHeight - 0.05, 0.06]} />
@@ -114,7 +114,7 @@ function WallWithDoors({ width, height, z, openings, doorHeight }: { width: numb
   )
 }
 
-/** Chính điện – mái hai tầng (chồng diêm), tường vàng, cột son. */
+/** Main hall: two-tier roof, ochre walls, red lacquered columns. */
 export function MainHall({ position, children }: { position: [number, number, number]; children?: React.ReactNode }) {
   const W = 16
   const D = 11
@@ -123,18 +123,18 @@ export function MainHall({ position, children }: { position: [number, number, nu
   const colXs = [-6.75, -4.05, -1.35, 1.35, 4.05, 6.75]
   return (
     <group position={position}>
-      {/* nền */}
+      {/* platform */}
       <mesh position={[0, baseH / 2, 0]} material={M.stone} castShadow receiveShadow>
         <boxGeometry args={[W + 2, baseH, D + 2]} />
       </mesh>
       <Steps position={[0, 0, D / 2 + 1]} width={5} count={3} />
       <group position={[0, baseH, 0]}>
-        {/* sàn trong */}
+        {/* interior floor */}
         <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[W, D]} />
           <meshStandardMaterial color="#7a3a26" roughness={0.6} />
         </mesh>
-        {/* tường sau và hông */}
+        {/* back and side walls */}
         <mesh position={[0, wallH / 2, -D / 2 + 0.15]} material={M.wall} castShadow receiveShadow>
           <boxGeometry args={[W - 1, wallH, 0.3]} />
         </mesh>
@@ -144,15 +144,15 @@ export function MainHall({ position, children }: { position: [number, number, nu
           </mesh>
         ))}
         <WallWithDoors width={W - 1} height={wallH} z={D / 2 - 1.5} doorHeight={3} openings={[[-4.05, 1.7], [0, 2.4], [4.05, 1.7]]} />
-        {/* hàng cột hiên */}
+        {/* veranda columns */}
         {colXs.map((x) => (
           <Column key={x} position={[x, 0, D / 2 - 0.3]} height={wallH} />
         ))}
-        {/* xà ngang */}
+        {/* cross beam */}
         <mesh position={[0, wallH + 0.15, D / 2 - 0.3]} material={M.darkWood} castShadow>
           <boxGeometry args={[W - 1.6, 0.3, 0.3]} />
         </mesh>
-        {/* câu đối trên cột giữa */}
+        {/* parallel sentence boards on the central columns */}
         {[-1.35, 1.35].map((x) => (
           <mesh key={x} position={[x, 2.3, D / 2 - 0.12]}>
             <planeGeometry args={[0.22, 2.6]} />
@@ -160,19 +160,19 @@ export function MainHall({ position, children }: { position: [number, number, nu
           </mesh>
         ))}
         <Plaque text="ĐẠI HÙNG BẢO ĐIỆN" position={[0, 3.6, D / 2 - 1.32]} width={2.8} height={0.55} />
-        {/* mái dưới */}
+        {/* lower roof */}
         <group position={[0, wallH + 0.3, 0]}>
           <Roof width={W + 3.4} depth={D + 2.8} height={2.4} lift={1.1} ornaments={false} />
         </group>
-        {/* cổ diêm */}
+        {/* clerestory band between the two roofs */}
         <mesh position={[0, wallH + 2.1, 0]} material={M.wall} castShadow>
           <boxGeometry args={[W - 4.5, 2.0, D - 5]} />
         </mesh>
-        {/* mái trên */}
+        {/* upper roof */}
         <group position={[0, wallH + 3.0, 0]}>
           <Roof width={W - 1} depth={D - 2.2} height={2.6} lift={1} />
         </group>
-        {/* đèn lồng hiên */}
+        {/* veranda lanterns */}
         {[-5.4, -2.7, 2.7, 5.4].map((x) => (
           <Lantern key={x} position={[x, wallH + 0.1, D / 2 + 0.3]} />
         ))}
@@ -182,11 +182,11 @@ export function MainHall({ position, children }: { position: [number, number, nu
   )
 }
 
-/** Cổng Tam Quan. */
+/** Three-entrance gate (tam quan). */
 export function Gate({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
-      {/* lối giữa */}
+      {/* central entrance */}
       {[-1.6, 1.6].map((x) =>
         [-0.9, 0.9].map((z) => <Column key={`${x}${z}`} position={[x, 0, z]} height={3.6} radius={0.2} />),
       )}
@@ -197,7 +197,7 @@ export function Gate({ position }: { position: [number, number, number] }) {
       <group position={[0, 4.1, 0]}>
         <Roof width={6.2} depth={4} height={1.7} lift={0.7} />
       </group>
-      {/* hai lối bên */}
+      {/* side entrances */}
       {[-1, 1].map((s) => (
         <group key={s} position={[s * 4, 0, 0]}>
           <mesh position={[s * 0.85, 1.4, 0]} material={M.wall} castShadow receiveShadow>
@@ -211,7 +211,7 @@ export function Gate({ position }: { position: [number, number, number] }) {
           </group>
         </group>
       ))}
-      {/* trụ biểu */}
+      {/* gate pillars */}
       {[-1, 1].map((s) => (
         <group key={`t${s}`} position={[s * 6.4, 0, 0.3]}>
           <mesh position={[0, 2.3, 0]} material={M.wall} castShadow>
@@ -230,11 +230,11 @@ export function Gate({ position }: { position: [number, number, number] }) {
   )
 }
 
-/** Tường bao quanh khuôn viên. */
+/** Boundary wall around the grounds. */
 export function BoundaryWall() {
   const H = 1.6
   const segs: [number, number, number, number][] = [
-    // [x, z, dài, góc]
+    // [x, z, length, rotation]
     [-13.6, 17, 13.2, 0],
     [13.6, 17, 13.2, 0],
     [0, -24, 40.4, 0],

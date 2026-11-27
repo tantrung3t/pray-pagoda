@@ -5,7 +5,7 @@ import { world, targetHour, updateWorld } from '../lib/world'
 import { useStore } from '../store'
 
 type Key = [number, string, string, string, number]
-// [giờ, đỉnh trời, chân trời, màu nắng, cường độ nắng]
+// [hour, zenith, horizon, sun color, sun intensity]
 const KEYS: Key[] = [
   [0, '#040816', '#101a36', '#9fb4ff', 0],
   [4.8, '#081028', '#1f2546', '#9fb4ff', 0],
@@ -62,13 +62,13 @@ const skyFrag = /* glsl */ `
     float sd = max(dot(d, uSun), 0.0);
     col += uSunColor * (pow(sd, 6.0) * 0.35 + pow(sd, 60.0) * 0.6) * uSunUp;
     col += uSunColor * smoothstep(0.9993, 0.9997, sd) * 6.0 * uSunUp;
-    // sao
+    // stars
     vec3 cell = floor(d * 260.0);
     float s = hash(cell);
     float star = step(0.9965, s) * smoothstep(0.0, 0.25, h);
     star *= 0.6 + 0.4 * sin(uTime * (1.0 + s * 3.0) + s * 50.0);
     col += vec3(star) * uNight * 1.4;
-    // quầng trăng
+    // moon glow
     float md = max(dot(d, uMoon), 0.0);
     col += vec3(0.5, 0.6, 0.9) * pow(md, 30.0) * 0.25 * uNight;
     gl_FragColor = vec4(col, 1.0);
@@ -104,7 +104,7 @@ export function DayNightEnvironment() {
   const sunColor = useMemo(() => new THREE.Color(), [])
 
   useFrame((_, dt) => {
-    // tiến dần giờ hiện tại tới giờ mục tiêu (theo hướng ngắn nhất trên vòng 24h)
+    // ease the current hour toward the target hour (shortest way around the 24h clock)
     const target = targetHour(useStore.getState().timeMode)
     let diff = target - hourRef.current
     if (diff > 12) diff -= 24

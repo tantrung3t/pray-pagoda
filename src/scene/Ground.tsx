@@ -22,7 +22,7 @@ export function Ground() {
     shape.holes.push(hole)
     const g = new THREE.ShapeGeometry(shape, 48)
     g.rotateX(-Math.PI / 2)
-    // UV theo mét để texture cỏ lặp đều
+    // UVs in meters so the grass texture tiles evenly
     const uv = g.attributes.uv as THREE.BufferAttribute
     const pos = g.attributes.position as THREE.BufferAttribute
     for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 5, pos.getZ(i) / 5)
@@ -44,7 +44,7 @@ export function Ground() {
   }, [])
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 6) return // đang kéo xoay camera
+    if (e.delta > 6) return // user is dragging the camera
     e.stopPropagation()
     const p = e.point
     const inside = p.z < 17
@@ -53,19 +53,19 @@ export function Ground() {
 
   return (
     <group>
-      {/* thảm cỏ, khoét lỗ chỗ hồ sen */}
+      {/* grass, with a hole cut out for the pond */}
       <mesh geometry={geom} receiveShadow onClick={onClick}>
         <meshStandardMaterial map={M.grass.map!} roughness={1} />
       </mesh>
-      {/* sân lát đá */}
+      {/* paved courtyard */}
       <mesh position={[0, 0.02, 4.5]} rotation={[-Math.PI / 2, 0, 0]} material={paving} receiveShadow onClick={onClick}>
         <planeGeometry args={[13, 23]} />
       </mesh>
-      {/* đường vào ngoài cổng */}
+      {/* approach path outside the gate */}
       <mesh position={[0, 0.02, 30]} rotation={[-Math.PI / 2, 0, 0]} material={path} receiveShadow onClick={onClick}>
         <planeGeometry args={[3.6, 26]} />
       </mesh>
-      {/* lối sang hồ sen và lầu chuông */}
+      {/* paths to the pond and the bell tower */}
       <mesh position={[7.0, 0.015, 3]} rotation={[-Math.PI / 2, 0, 0]} material={path} receiveShadow onClick={onClick}>
         <planeGeometry args={[1.4, 2.2]} />
       </mesh>

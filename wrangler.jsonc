@@ -1,5 +1,5 @@
 {
-  // Cloudflare Workers: phục vụ web tĩnh đã build trong thư mục dist
+  // Cloudflare Workers: serve the static build from dist
   "name": "pray-pagoda",
   "compatibility_date": "2025-11-01",
   "assets": {

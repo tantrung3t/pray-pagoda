@@ -36,7 +36,7 @@ export function Experience() {
       <BellTower position={[-13, 0, 2]} />
       <LotusPond />
 
-      {/* cây bồ đề trong sân */}
+      {/* bodhi trees in the courtyard */}
       <Tree position={[-7.5, 0, 10]} scale={1.25} seed={21} />
       <Tree position={[7.5, 0, -18]} scale={1.05} seed={22} dark />
       <Tree position={[-9, 0, -18]} scale={1.1} seed={23} />

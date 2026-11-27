@@ -1,19 +1,19 @@
 import * as THREE from 'three'
 
 export interface RoofOptions {
-  width: number // theo trục X (tính cả phần mái chìa)
-  depth: number // theo trục Z
+  width: number // along X, including the overhang
+  depth: number // along Z
   height: number
-  /** độ cong vút ở 4 góc (đao) */
+  /** upward lift of the four corners */
   lift?: number
-  /** tỉ lệ chiều dài bờ nóc */
+  /** relative ridge length */
   ridge?: number
   segments?: number
 }
 
 /**
- * Mái chùa Việt kiểu "tàu đao lá mái": mái võng lõm, bốn góc đao cong vút lên.
- * Dựng bằng cách nội suy từ đường viền mép mái (hình chữ nhật) về đường bờ nóc.
+ * Vietnamese pagoda roof: concave slopes with sharply upturned corners.
+ * Built by interpolating from the rectangular eave outline up to the ridge line.
  */
 export function createRoofGeometry({ width, depth, height, lift = 0.8, ridge = 0.32, segments = 14 }: RoofOptions) {
   const a = width / 2
@@ -21,7 +21,7 @@ export function createRoofGeometry({ width, depth, height, lift = 0.8, ridge = 0
   const ra = Math.max(0, a - b) + width * ridge * 0.25
   const cornerR = Math.min(a, b) * 0.9
 
-  // các điểm trên chu vi mép mái
+  // points along the eave perimeter
   const corners: [number, number][] = [[-a, -b], [a, -b], [a, b], [-a, b]]
   const perim: { x: number; z: number; corner: number; s: number }[] = []
   let s = 0
@@ -52,7 +52,7 @@ export function createRoofGeometry({ width, depth, height, lift = 0.8, ridge = 0
       const x = p.x + (rx - p.x) * v
       const z = p.z + (0 - p.z) * v
       const y = height * Math.pow(v, 1.7) + lift * p.corner * Math.pow(1 - v, 2.6)
-      // góc đao vươn ra thêm một chút
+      // corners flare out slightly
       const flare = 1 + 0.08 * p.corner * Math.pow(1 - v, 3)
       pos.push(x * flare, y, z * flare)
       uv.push(p.s * 1.6, v * Math.hypot(b, height) * 2.2)

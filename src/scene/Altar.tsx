@@ -32,7 +32,7 @@ function LotusThrone({ radius = 0.9 }: { radius?: number }) {
   )
 }
 
-/** Tượng Phật ngồi kiết già (khối giản lược, phủ vàng). */
+/** Seated Buddha in lotus position (simplified gilded shapes). */
 function Buddha() {
   const halo = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffd27a', emissive: '#ffb84a', emissiveIntensity: 0.6, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }), [])
   useFrame(({ clock }) => {
@@ -42,32 +42,32 @@ function Buddha() {
     <group>
       <LotusThrone />
       <group position={[0, 0.42, 0]}>
-        {/* chân xếp bằng */}
+        {/* crossed legs */}
         <mesh position={[0, 0.2, 0.05]} scale={[0.95, 0.28, 0.6]} material={M.gold} castShadow>
           <sphereGeometry args={[1, 24, 16]} />
         </mesh>
-        {/* thân */}
+        {/* body */}
         <mesh position={[0, 0.85, -0.05]} scale={[0.52, 0.72, 0.38]} material={M.gold} castShadow>
           <sphereGeometry args={[1, 24, 16]} />
         </mesh>
-        {/* tay kết ấn thiền định */}
+        {/* hands in meditation mudra */}
         <mesh position={[0, 0.45, 0.32]} scale={[0.32, 0.1, 0.18]} material={M.gold}>
           <sphereGeometry args={[1, 16, 10]} />
         </mesh>
-        {/* đầu */}
+        {/* head */}
         <mesh position={[0, 1.78, 0]} scale={[0.27, 0.32, 0.27]} material={M.gold} castShadow>
           <sphereGeometry args={[1, 24, 16]} />
         </mesh>
         <mesh position={[0, 2.12, -0.02]} material={M.gold}>
           <sphereGeometry args={[0.13, 14, 10]} />
         </mesh>
-        {/* tai dài */}
+        {/* long ears */}
         {[-1, 1].map((s) => (
           <mesh key={s} position={[s * 0.27, 1.72, 0]} scale={[0.04, 0.17, 0.07]} material={M.gold}>
             <sphereGeometry args={[1, 8, 8]} />
           </mesh>
         ))}
-        {/* hào quang */}
+        {/* halo */}
         <mesh position={[0, 1.75, -0.45]} material={halo}>
           <ringGeometry args={[0.42, 0.62, 48]} />
         </mesh>
@@ -101,7 +101,7 @@ function Candle({ position }: { position: [number, number, number] }) {
   )
 }
 
-/** Bàn thờ trong chính điện. Toạ độ cục bộ của sàn chính điện. */
+/** Altar inside the main hall, in the hall floor's local coordinates. */
 export function Altar({ position }: { position: [number, number, number] }) {
   const light = useRef<THREE.PointLight>(null)
   useFrame(({ clock }) => {
@@ -109,7 +109,7 @@ export function Altar({ position }: { position: [number, number, number] }) {
   })
   return (
     <group position={position}>
-      {/* bệ thờ */}
+      {/* altar base */}
       <mesh position={[0, 0.55, -0.3]} material={M.lacquer} castShadow receiveShadow>
         <boxGeometry args={[3.4, 1.1, 2.2]} />
       </mesh>
@@ -119,7 +119,7 @@ export function Altar({ position }: { position: [number, number, number] }) {
       <group position={[0, 1.15, -0.5]}>
         <Buddha />
       </group>
-      {/* hương án phía trước */}
+      {/* offering table in front */}
       <group position={[0, 0, 1.6]}>
         <mesh position={[0, 0.45, 0]} material={M.lacquer} castShadow>
           <boxGeometry args={[2.6, 0.9, 0.8]} />
@@ -129,11 +129,11 @@ export function Altar({ position }: { position: [number, number, number] }) {
         </mesh>
         <Candle position={[-1, 0.95, 0]} />
         <Candle position={[1, 0.95, 0]} />
-        {/* bát hương nhỏ */}
+        {/* small incense bowl */}
         <mesh position={[0, 1.05, 0]} material={M.bronze}>
           <cylinderGeometry args={[0.16, 0.12, 0.2, 16]} />
         </mesh>
-        {/* mâm ngũ quả */}
+        {/* five-fruit trays */}
         {[-0.55, 0.55].map((x) => (
           <group key={x} position={[x, 0.95, 0.05]}>
             <mesh material={M.gold}>

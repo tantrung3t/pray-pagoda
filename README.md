@@ -1,53 +1,60 @@
-# Chùa An Lạc – chùa ảo 3D trên web
+# Chùa An Lạc – a virtual 3D Vietnamese pagoda
 
-Không gian chùa Việt 3D chạy trên trình duyệt: đi dạo sân chùa, thắp nhang, thỉnh chuông, tụng kinh, ngắm hồ sen.
-Công nghệ: **React 19 + Three.js** (React Three Fiber, drei, postprocessing) và **zustand**.
+A calm 3D pagoda in the browser: walk around the courtyard, light incense, ring the temple bell, chant sutras and watch the lotus pond.
+Stack: **React 19 + Three.js** (React Three Fiber, drei, postprocessing) and **zustand**.
 
-## Chạy thử
+## Getting started
 
 ```bash
 npm install
 npm run dev
 ```
 
-Mở http://localhost:5173. Build bản production: `npm run build`.
+Open http://localhost:5173. Production build: `npm run build` (output in `dist/`).
 
-## Tính năng MVP
+## Deploy (Cloudflare Workers)
 
-- **Không gian 3D**: cổng tam quan, sân lát đá, chính điện mái chồng diêm cong vút, tượng Phật, lư hương, lầu chuông, hồ sen có cầu đá và cá koi, cây bồ đề, bụi tre, núi xa.
-- **Di chuyển**: kéo để xoay, cuộn/chụm để phóng to, nhấp xuống đất để đi tới; nút điểm tham quan để camera bay tới.
-- **Thắp nhang**: chọn 1, 3 hoặc 5 nén và tâm nguyện, có bài khấn mẫu theo ngày âm lịch. Nhang **cháy theo thời gian thực (20 phút)**, có khói, và vẫn còn khi tải lại trang (lưu localStorage).
-- **Thỉnh chuông**: chày gỗ đánh vào chuông, chuông đung đưa, tiếng chuông ngân.
-- **Tụng kinh**: Bát Nhã Tâm Kinh (phiên âm Hán Việt), chữ sáng theo nhịp mõ, chỉnh được tốc độ.
-- **Ngày và đêm**: theo giờ thật hoặc chọn bình minh, ngày, hoàng hôn, đêm. Ban đêm có sao, trăng, đèn lồng và đom đóm. Hoa sen nở buổi sáng, khép lại khi chiều tối.
-- **Âm lịch**: hiển thị ngày âm, năm can chi, ngày rằm, mùng một và các ngày lễ (Phật Đản, Vu Lan…).
-- **Âm thanh** tổng hợp hoàn toàn bằng Web Audio: chuông, mõ, gió, chim hót ban ngày, dế kêu ban đêm. Không cần tệp âm thanh.
+`wrangler.jsonc` serves `dist/` as static assets. In the Cloudflare dashboard, connect the GitHub repo with:
 
-## Cấu trúc
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy`
+
+## MVP features
+
+- **3D scene**: three-entrance gate, paved courtyard, main hall with a two-tier upturned roof, Buddha statue, incense burner, bell tower, lotus pond with a stone bridge and koi, bodhi trees, bamboo, distant mountains.
+- **Navigation**: drag to orbit, scroll/pinch to zoom, click the ground to walk there; hotspot buttons fly the camera to each area.
+- **Incense**: light 1, 3 or 5 sticks with an intention and a sample prayer using today's lunar date. Sticks **burn down in real time (20 minutes)** with smoke and persist across reloads (localStorage).
+- **Bell**: the wooden striker swings into the bell, the bell sways and rings.
+- **Sutra chanting**: Heart Sutra (Sino-Vietnamese transliteration), words highlight in time with the wooden fish, adjustable tempo.
+- **Day/night cycle**: follows the real clock or a chosen preset (dawn, day, dusk, night). Stars, moon, glowing lanterns and fireflies at night; lotus flowers open in the morning and close in the evening.
+- **Lunar calendar**: lunar date, sexagenary year, full moon / new moon and festivals (Buddha's Birthday, Vu Lan...).
+- **Audio**: bell, wooden fish, wind, birds by day and crickets by night, all synthesized with Web Audio (no audio files).
+
+## Project structure
 
 ```
 src/
-  App.tsx              Canvas 3D + lớp giao diện
-  store.ts             trạng thái (zustand, lưu nhang/cài đặt vào localStorage)
+  App.tsx              3D canvas + UI overlay
+  store.ts             app state (zustand; incense and settings persisted to localStorage)
   lib/
-    world.ts           giờ trong ngày, hướng mặt trời (cập nhật mỗi khung hình)
-    lunar.ts           đổi dương lịch → âm lịch
-    audio.ts           âm thanh tổng hợp (Web Audio)
-    hotspots.ts        các điểm tham quan và vị trí camera
-    sutras.ts          kinh văn
+    world.ts           per-frame environment state (time of day, sun direction)
+    lunar.ts           solar → Vietnamese lunar date conversion
+    audio.ts           synthesized sounds (Web Audio)
+    hotspots.ts        points of interest and camera positions
+    sutras.ts          sutra texts
   scene/
-    Experience.tsx     bố cục toàn cảnh
-    roof.ts, Roof.tsx  hình học mái cong
-    Architecture.tsx   chính điện, tam quan, tường, cột, đèn lồng
-    Altar.tsx          bàn thờ, tượng Phật, nến
-    IncenseBurner.tsx  lư hương + nhang cháy
-    Smoke.tsx          shader khói nhang
-    LotusPond.tsx      mặt nước, sen, lá, cá koi, cầu đá
-    BellTower.tsx      lầu chuông
-    Nature.tsx         cây, tre, núi, đom đóm, đá
-    Environment.tsx    bầu trời, ánh sáng, sương mù ngày/đêm
-    CameraRig.tsx      camera quỹ đạo + bay tới điểm
-  ui/                  màn hình chào, HUD, bảng thắp nhang, bảng tụng kinh
+    Experience.tsx     scene composition
+    roof.ts, Roof.tsx  curved roof geometry
+    Architecture.tsx   main hall, gate, walls, columns, lanterns
+    Altar.tsx          altar, Buddha statue, candles
+    IncenseBurner.tsx  incense burner + burning sticks
+    Smoke.tsx          incense smoke shader
+    LotusPond.tsx      water shader, lotus, lily pads, koi, bridge
+    BellTower.tsx      bell tower
+    Nature.tsx         trees, bamboo, mountains, fireflies, rocks
+    Environment.tsx    sky, lighting and fog across the day
+    CameraRig.tsx      orbit camera + fly-to
+  ui/                  intro screen, HUD, incense and sutra panels
 ```
 
-Mọi mô hình hiện được dựng bằng khối hình học trong code. Bước tiếp theo là thay bằng mô hình `.glb` làm trong Blender.
+All models are currently procedural geometry; the next step is replacing them with `.glb` models made in Blender.

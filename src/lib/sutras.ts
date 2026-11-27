@@ -1,4 +1,4 @@
-// Bản phiên âm Hán Việt truyền thống (văn bản cổ, thuộc phạm vi công cộng).
+// Traditional Sino-Vietnamese transliteration (ancient text, public domain).
 export const HEART_SUTRA = {
   title: 'Bát Nhã Ba La Mật Đa Tâm Kinh',
   note: 'Bản phiên âm Hán Việt · mõ gõ theo từng chữ',

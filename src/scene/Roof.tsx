@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { createRoofGeometry, type RoofOptions } from './roof'
 import { M } from './materials'
 
-/** Đầu đao uốn cong (giản lược hình rồng/lá đề). */
+/** Curled eave tip (simplified dragon / bodhi-leaf ornament). */
 function DaoTip({ position, rotationY }: { position: readonly [number, number, number]; rotationY: number }) {
   return (
     <group position={position as [number, number, number]} rotation={[0, rotationY, 0]}>
@@ -20,13 +20,13 @@ export function Roof({ ornaments = true, ...opts }: RoofOptions & { ornaments?: 
   return (
     <group>
       <mesh geometry={geometry} material={M.tile} castShadow receiveShadow />
-      {/* bờ nóc */}
+      {/* ridge */}
       <mesh position={[0, h + 0.12, 0]} castShadow material={M.tile}>
         <boxGeometry args={[ridgeHalf * 2 + 0.4, 0.3, 0.3]} />
       </mesh>
       {ornaments && (
         <>
-          {/* lưỡng long chầu nguyệt (giản lược): mặt nguyệt ở giữa, hai đầu bờ nóc cong lên */}
+          {/* "two dragons facing the moon" (simplified): moon pearl in the middle, curled ridge ends */}
           <mesh position={[0, h + 0.55, 0]} material={M.gold} castShadow>
             <sphereGeometry args={[0.22, 16, 12]} />
           </mesh>

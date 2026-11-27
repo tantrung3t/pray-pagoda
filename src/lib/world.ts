@@ -1,17 +1,17 @@
 import * as THREE from 'three'
 
 /**
- * Trạng thái môi trường thay đổi mỗi khung hình (giờ trong ngày, hướng mặt trời...).
- * Để ngoài React state để tránh re-render 60 lần/giây.
+ * Environment state that changes every frame (time of day, sun direction...).
+ * Kept outside React state to avoid re-rendering 60 times per second.
  */
 export const world = {
   hour: 9,
-  /** 0 = ban ngày, 1 = đêm hẳn */
+  /** 0 = day, 1 = full night */
   night: 0,
-  /** 0..1 mức "giờ vàng" lúc bình minh/hoàng hôn */
+  /** 0..1 golden-hour amount at sunrise/sunset */
   golden: 0,
   sunDir: new THREE.Vector3(0.5, 0.8, -0.3),
-  /** 0..1 độ tròn của trăng (1 = rằm) */
+  /** 0..1 moon fullness (1 = full moon) */
   moonFull: 1,
 }
 
@@ -39,7 +39,7 @@ const smooth = (a: number, b: number, x: number) => {
 
 export function updateWorld(hour: number) {
   world.hour = hour
-  // 6h mọc, 18h lặn
+  // sunrise at 6h, sunset at 18h
   const a = ((hour - 6) / 12) * Math.PI
   const elev = Math.sin(a)
   world.sunDir.set(Math.cos(a) * 0.85, elev, -0.45).normalize()

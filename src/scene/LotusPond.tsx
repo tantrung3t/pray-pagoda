@@ -26,7 +26,7 @@ const waterFrag = /* glsl */ `
   void main() {
     vec2 p = vWorld.xz;
     float t = uTime;
-    // gợn sóng: tổng các sóng sin
+    // ripples: sum of sine waves
     vec2 g = vec2(0.0);
     g += vec2(cos(p.x * 1.7 + t * 0.9), sin(p.y * 1.3 + t * 0.7)) * 0.06;
     g += vec2(sin(p.x * 3.1 - p.y * 2.3 + t * 1.6), cos(p.x * 2.7 + p.y * 3.4 - t * 1.3)) * 0.035;
@@ -63,7 +63,7 @@ function Water() {
     const u = mat.current?.uniforms
     if (!u) return
     u.uTime.value += dt
-    // ban đêm phản chiếu ánh trăng
+    // reflect moonlight at night
     if (world.night > 0.5) u.uSun.value.set(-0.4, 0.6, -0.7).normalize()
     else u.uSun.value.copy(world.sunDir)
     u.uSky.value.copy(daySky).lerp(goldSky, world.golden * 0.6).lerp(nightSky, world.night)
@@ -81,7 +81,7 @@ function Water() {
 function PondBasin() {
   return (
     <group position={[POND.x, 0, POND.z]}>
-      {/* lòng hồ */}
+      {/* pond bed */}
       <mesh position={[0, -0.9, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[POND.rx, POND.rz, 1]}>
         <circleGeometry args={[1, 48]} />
         <meshStandardMaterial color="#2a3524" roughness={1} />
@@ -170,7 +170,7 @@ const petalMatWhite = new THREE.MeshStandardMaterial({ color: '#fbeef2', emissiv
 const podMat = new THREE.MeshStandardMaterial({ color: '#e3c94a', roughness: 0.6 })
 const stemMat = new THREE.MeshStandardMaterial({ color: '#4f7f33', roughness: 0.8 })
 
-/** Bông sen: cánh mở theo giờ – nở rộ buổi sáng, khép lại khi chiều tối. */
+/** Lotus flower: petals open with the time of day, in full bloom in the morning and closed by evening. */
 function Lotus({ position, height, white, bud }: { position: [number, number]; height: number; white: boolean; bud: boolean }) {
   const rings = useRef<THREE.Group[]>([])
   const seed = useMemo(() => Math.random(), [])
@@ -181,7 +181,7 @@ function Lotus({ position, height, white, bud }: { position: [number, number]; h
   ]
   useFrame(({ clock }) => {
     const h = world.hour
-    // sen nở mạnh 6h–12h, khép dần sau 15h
+    // opens 5-8h, fully open until 14h, closes by 18h
     let openness = h < 5 ? 0 : h < 8 ? (h - 5) / 3 : h < 14 ? 1 : h < 18 ? 1 - (h - 14) / 4 : 0
     openness = bud ? openness * 0.15 : 0.15 + openness * 0.85
     const breathe = Math.sin(clock.elapsedTime * 0.6 + seed * 10) * 0.02
@@ -219,7 +219,7 @@ function Lotus({ position, height, white, bud }: { position: [number, number]; h
   )
 }
 
-/** Cá chép koi bơi vòng dưới nước. */
+/** Koi swimming in loops under the water. */
 function Koi() {
   const fish = useMemo(
     () =>
@@ -289,7 +289,7 @@ export function LotusPond() {
       {lotuses.map((l, i) => (
         <Lotus key={i} {...l} />
       ))}
-      {/* cầu đá nhỏ ngang hồ */}
+      {/* small arched stone bridge across the pond */}
       <group position={[POND.x - 1.2, 0, POND.z]} rotation={[0, 0.2, 0]}>
         {Array.from({ length: 9 }, (_, i) => {
           const t = i / 8 - 0.5

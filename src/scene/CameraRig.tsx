@@ -6,7 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { HOTSPOTS } from '../lib/hotspots'
 import { useStore } from '../store'
 
-/** Camera quỹ đạo + "bay" mượt tới các điểm tham quan hoặc điểm người dùng nhấp. */
+/** Orbit camera that glides smoothly to hotspots or to the point the user clicked. */
 export function CameraRig() {
   const controls = useRef<OrbitControlsImpl>(null)
   const camera = useThree((s) => s.camera)
@@ -25,7 +25,7 @@ export function CameraRig() {
     if (!walkTo || !controls.current) return
     const t = new THREE.Vector3(walkTo[0], 1.6, walkTo[2])
     const offset = camera.position.clone().sub(controls.current.target)
-    // giữ hướng nhìn, rút ngắn khoảng cách như đang đi bộ
+    // keep the view direction, shorten the distance as if walking
     offset.setLength(THREE.MathUtils.clamp(offset.length(), 5, 9))
     offset.y = Math.max(offset.y, 1.2)
     goal.current = { target: t, cam: t.clone().add(offset) }
@@ -43,7 +43,7 @@ export function CameraRig() {
     const c = controls.current
     if (!c) return
     if (!entered) {
-      // màn hình chào: camera chầm chậm lượn trước cổng chùa
+      // intro screen: camera slowly drifts in front of the gate
       const t = performance.now() / 1000
       camera.position.set(Math.sin(t * 0.05) * 14, 7, 46 + Math.cos(t * 0.05) * 4)
       c.target.set(0, 3, 6)

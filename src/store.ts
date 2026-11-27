@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware'
 import type { HotspotKey } from './lib/hotspots'
 import type { TimeMode } from './lib/world'
 
-export const BURN_MS = 20 * 60 * 1000 // một nén nhang cháy 20 phút
+export const BURN_MS = 20 * 60 * 1000 // one incense stick burns for 20 minutes
 export const MAX_STICKS = 45
 
 export interface IncenseStick {

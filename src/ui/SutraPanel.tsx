@@ -22,7 +22,7 @@ export function SutraPanel() {
           ringBell(0.8)
           return -1
         }
-        // gõ mõ mỗi chữ, nhấn mạnh chữ đầu câu
+        // knock the wooden fish on every word, accent the first word of each line
         knockMo(flat[n].wi === 0)
         return n
       })

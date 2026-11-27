@@ -1,4 +1,4 @@
-// Âm lịch Việt Nam (múi giờ +7) – thuật toán thiên văn của Hồ Ngọc Đức.
+// Vietnamese lunar calendar (UTC+7), based on Ho Ngoc Duc's astronomical algorithm.
 const PI = Math.PI
 const floor = Math.floor
 
@@ -108,7 +108,7 @@ export function lunarLabel(l: LunarDate) {
   return `${d} tháng ${m}${l.leap ? ' (nhuận)' : ''} năm ${canChiYear(l.year)}`
 }
 
-/** Ngày lễ / ngày vía đáng chú ý trong tháng âm lịch. */
+/** Notable festivals and observance days in the lunar calendar. */
 export function lunarOccasion(l: LunarDate): string | null {
   if (l.month === 1 && l.day <= 3) return 'Tết Nguyên Đán'
   if (l.month === 1 && l.day === 15) return 'Rằm tháng Giêng – Tết Nguyên Tiêu'

@@ -12,7 +12,7 @@ function rng(seed: number) {
   }
 }
 
-/** Cây cổ thụ low-poly (bồ đề / đa). */
+/** Low-poly old tree (bodhi / banyan). */
 export function Tree({ position, scale = 1, seed = 1, dark = false }: { position: [number, number, number]; scale?: number; seed?: number; dark?: boolean }) {
   const blobs = useMemo(() => {
     const r = rng(seed * 9973)
@@ -46,7 +46,7 @@ export function Tree({ position, scale = 1, seed = 1, dark = false }: { position
   )
 }
 
-/** Bụi tre. */
+/** Bamboo clump. */
 export function Bamboo({ position, count = 9, seed = 3 }: { position: [number, number, number]; count?: number; seed?: number }) {
   const stalks = useMemo(() => {
     const r = rng(seed * 7919)
@@ -74,7 +74,7 @@ export function Bamboo({ position, count = 9, seed = 3 }: { position: [number, n
   )
 }
 
-/** Núi xa mờ trong sương. */
+/** Distant mountains fading into the fog. */
 export function Mountains() {
   const peaks = useMemo(() => {
     const r = rng(42)
@@ -96,7 +96,7 @@ export function Mountains() {
   )
 }
 
-/** Đom đóm quanh hồ – chỉ hiện về đêm. */
+/** Fireflies, only visible at night. */
 export function Fireflies({ center, radius = 8, count = 60 }: { center: [number, number, number]; radius?: number; count?: number }) {
   const mat = useRef<THREE.ShaderMaterial>(null)
   const geom = useMemo(() => {
@@ -154,7 +154,7 @@ export function Fireflies({ center, radius = 8, count = 60 }: { center: [number,
   )
 }
 
-/** Hòn non bộ / đá cảnh rải rác. */
+/** Scattered decorative rocks. */
 export function Rocks({ items }: { items: [number, number, number][] }) {
   const ref = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {

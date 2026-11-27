@@ -12,7 +12,7 @@ export function Intro() {
   const occasion = lunarOccasion(lunar)
 
   const onEnter = () => {
-    // trình duyệt chỉ cho phát âm thanh sau thao tác của người dùng
+    // browsers only allow audio after a user gesture
     startAmbience(() => world.night < 0.5)
     setMuted(!sound)
     ringBell(0.8)

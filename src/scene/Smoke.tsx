@@ -13,7 +13,7 @@ const vert = /* glsl */ `
     float t = fract(uTime * speed + aSeed);
     vec3 p = position;
     p.y += t * uHeight;
-    // khói uốn lượn, toả rộng dần khi bay lên
+    // smoke curls and spreads out as it rises
     float sway = sin(t * 7.0 + aSeed * 31.0 + uTime * 0.7) * 0.05 + sin(t * 3.1 + uTime * 0.4) * 0.08;
     p.x += sway * (0.3 + t * 2.2) + t * t * 0.25;
     p.z += cos(t * 5.0 + aSeed * 17.0 + uTime * 0.5) * 0.05 * (0.3 + t * 2.0);

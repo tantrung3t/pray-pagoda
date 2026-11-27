@@ -9,7 +9,7 @@ const ASH_Y = 1.36
 const STICK_LEN = 0.62
 const RED_LEN = 0.14
 
-/** Vị trí lỗ cắm nhang theo xoắn ốc hướng dương để phân bố đều trong bát. */
+/** Stick slot positions on a sunflower (phyllotaxis) spiral for an even spread in the bowl. */
 export function slotPosition(slot: number): [number, number] {
   const golden = Math.PI * (3 - Math.sqrt(5))
   const r = 0.05 + 0.3 * Math.sqrt((slot + 0.5) / 45)
@@ -55,7 +55,7 @@ function Stick({ stick }: { stick: IncenseStick }) {
   )
 }
 
-/** Chân nhang đỏ cũ còn lại trong bát (của những người đã đến thắp). */
+/** Old red stick stubs left in the bowl by earlier visitors (decorative). */
 function OldStubs() {
   const ref = useRef<THREE.InstancedMesh>(null)
   const count = 90
@@ -112,7 +112,7 @@ export function IncenseBurner({ position }: { position: [number, number, number]
       onPointerOver={() => (document.body.style.cursor = 'pointer')}
       onPointerOut={() => (document.body.style.cursor = '')}
     >
-      {/* bệ đá */}
+      {/* stone pedestal */}
       <mesh position={[0, 0.06, 0]} material={M.stone} castShadow receiveShadow>
         <boxGeometry args={[1.5, 0.12, 1.5]} />
       </mesh>
@@ -122,7 +122,7 @@ export function IncenseBurner({ position }: { position: [number, number, number]
       <mesh position={[0, 0.83, 0]} material={M.stonePlain} castShadow>
         <cylinderGeometry args={[0.6, 0.48, 0.1, 8]} />
       </mesh>
-      {/* lư đồng */}
+      {/* bronze urn */}
       <group position={[0, 0.88, 0]}>
         <mesh geometry={urnProfile} material={M.bronze} castShadow receiveShadow />
         {[0, 1, 2].map((i) => {
@@ -139,7 +139,7 @@ export function IncenseBurner({ position }: { position: [number, number, number]
           </mesh>
         ))}
       </group>
-      {/* mặt tro */}
+      {/* ash surface */}
       <mesh position={[0, ASH_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} material={M.ash} receiveShadow>
         <circleGeometry args={[0.46, 32]} />
       </mesh>
@@ -147,7 +147,7 @@ export function IncenseBurner({ position }: { position: [number, number, number]
       {incense.map((s) => (
         <Stick key={s.id} stick={s} />
       ))}
-      {/* luôn giữ đèn để tránh biên dịch lại shader khi số đèn thay đổi */}
+      {/* always keep the light mounted to avoid shader recompiles when the light count changes */}
       <pointLight position={[0, ASH_Y + 0.5, 0]} color="#ff8a3a" intensity={incense.length > 0 ? 0.6 + incense.length * 0.08 : 0} distance={2.5} />
     </group>
   )

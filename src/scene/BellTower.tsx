@@ -7,7 +7,7 @@ import { M } from './materials'
 import { useStore } from '../store'
 import { ringBell } from '../lib/audio'
 
-/** Lầu chuông: nhấp vào chuông hoặc chày để thỉnh chuông. */
+/** Bell tower: click the bell or the striker to ring it. */
 export function BellTower({ position }: { position: [number, number, number] }) {
   const bellNonce = useStore((s) => s.bellNonce)
   const ring = useStore((s) => s.ringBell)
@@ -35,7 +35,7 @@ export function BellTower({ position }: { position: [number, number, number] }) 
   useEffect(() => {
     if (bellNonce === 0) return
     anim.current.t = 0
-    // chày đánh vào chuông sau 0.35s
+    // the striker hits the bell after 0.35s
     const id = window.setTimeout(() => {
       ringBell()
       anim.current.vel += 0.9
@@ -46,14 +46,13 @@ export function BellTower({ position }: { position: [number, number, number] }) 
   useFrame((_, dt) => {
     const a = anim.current
     a.t += dt
-    // chày: kéo lùi rồi lao tới
-    // chày: kéo lùi (góc dương = ra xa chuông) rồi lao vào chuông, sau đó trở về
+    // striker: pull back (positive angle = away from the bell), swing into the bell, then settle
     let pull = 0
     if (a.t < 0.25) pull = Math.sin((a.t / 0.25) * Math.PI * 0.5) * 0.6
     else if (a.t < 0.35) pull = 0.6 - ((a.t - 0.25) / 0.1) * 0.66
     else pull = -0.06 * Math.exp(-(a.t - 0.35) * 4) * Math.cos((a.t - 0.35) * 5)
     if (striker.current) striker.current.rotation.z = pull
-    // chuông đung đưa theo lò xo tắt dần
+    // bell sways as a damped spring
     a.vel += -a.swing * 18 * dt - a.vel * 1.2 * dt
     a.swing += a.vel * dt
     if (bell.current) bell.current.rotation.x = a.swing * 0.12
@@ -85,27 +84,27 @@ export function BellTower({ position }: { position: [number, number, number] }) 
         <mesh position={[0, 0.5, -1.6]} material={M.lacquer}>
           <boxGeometry args={[3.2, 0.08, 0.08]} />
         </mesh>
-        {/* xà treo chuông */}
+        {/* bell beam */}
         <mesh position={[0, H + 0.05, 0]} material={M.darkWood} castShadow>
           <boxGeometry args={[3.6, 0.22, 0.24]} />
         </mesh>
         <group position={[0, H + 0.2, 0]}>
           <Roof width={5.6} depth={5.6} height={1.5} lift={0.75} ridge={0.1} />
         </group>
-        {/* chuông đồng */}
+        {/* bronze bell */}
         <group ref={bell} position={[0, H - 0.05, 0]} {...hover}>
           <mesh geometry={bellGeom} material={M.bronze} castShadow />
           <mesh position={[0, 0.05, 0]} material={M.bronze}>
             <torusGeometry args={[0.1, 0.035, 8, 16]} />
           </mesh>
-          {/* đai trang trí */}
+          {/* decorative bands */}
           {[-0.45, -0.85].map((y) => (
             <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]} material={M.gold}>
               <torusGeometry args={[y === -0.45 ? 0.47 : 0.5, 0.015, 6, 32]} />
             </mesh>
           ))}
         </group>
-        {/* chày gỗ treo ngang */}
+        {/* hanging wooden striker */}
         <group ref={striker} position={[1.15, H - 0.05, 0]} {...hover}>
           {[-0.25, 0.25].map((z) => (
             <mesh key={z} position={[0, -0.45, z]}>

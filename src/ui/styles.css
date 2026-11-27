@@ -23,7 +23,7 @@ canvas { touch-action: none; display: block; }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-/* ---------- Màn hình chào ---------- */
+/* ---------- Intro screen ---------- */
 .intro {
   position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
   background: radial-gradient(ellipse at center, rgba(18, 12, 8, 0.25), rgba(18, 12, 8, 0.75));
@@ -92,7 +92,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
 .hud-bottom[hidden] { display: none; }
 .places { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; scrollbar-width: none; padding: 2px; }
 .places::-webkit-scrollbar { display: none; }
-/* căn giữa nhưng vẫn cuộn được tới nút đầu tiên khi màn hình hẹp */
+/* centered, but still scrollable to the first item on narrow screens */
 .places > :first-child { margin-left: auto; }
 .places > :last-child { margin-right: auto; }
 .places button {
@@ -108,7 +108,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
 }
 .action:hover { filter: brightness(1.15); transform: translateY(-1px); }
 
-/* ---------- Modal thắp nhang ---------- */
+/* ---------- Incense modal ---------- */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(8, 5, 3, 0.45); display: grid; place-items: center; padding: 16px; animation: fade 0.25s ease; }
 .modal {
   position: relative; width: min(480px, 100%); max-height: calc(100% - 16px); overflow-y: auto;
@@ -129,7 +129,7 @@ textarea {
   color: var(--text); padding: 10px 12px; font: inherit; font-size: 15px;
 }
 
-/* ---------- Bảng tụng kinh ---------- */
+/* ---------- Sutra sheet ---------- */
 .sheet {
   position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(720px, 100%); max-height: 62vh;
   display: flex; flex-direction: column; background: rgba(28, 18, 12, 0.9); border: 1px solid var(--line); border-bottom: 0;

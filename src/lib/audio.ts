@@ -1,4 +1,4 @@
-// Toàn bộ âm thanh được tổng hợp bằng Web Audio – không cần tệp âm thanh.
+// All sounds are synthesized with Web Audio, no audio files needed.
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let ambienceStarted = false
@@ -22,16 +22,16 @@ export function setMuted(muted: boolean) {
   master!.gain.setTargetAtTime(muted ? 0 : 0.9, ctx!.currentTime, 0.15)
 }
 
-/** Tiếng chuông chùa: tổng các họa âm không điều hòa, tắt dần chậm. */
+/** Temple bell: a sum of inharmonic partials with slow decay. */
 export function ringBell(strength = 1) {
   const c = ac()
   const t = c.currentTime
   const base = 98
   const partials: [number, number, number][] = [
-    // [tỉ lệ tần số, biên độ, thời gian tắt (s)]
+    // [frequency ratio, amplitude, decay time (s)]
     [0.5, 0.5, 9],
     [1, 0.9, 8],
-    [1.003, 0.5, 8], // tạo "nhịp ngân" (beating)
+    [1.003, 0.5, 8], // creates beating
     [1.19, 0.35, 6],
     [1.56, 0.3, 5],
     [2.0, 0.28, 4.5],
@@ -55,11 +55,11 @@ export function ringBell(strength = 1) {
     o.start(t)
     o.stop(t + decay + 0.1)
   }
-  // tiếng gõ ban đầu
+  // initial strike transient
   noiseBurst(c, out, t, 0.05, 900, 0.5)
 }
 
-/** Tiếng mõ gỗ. */
+/** Wooden fish (temple woodblock) knock. */
 export function knockMo(accent = false) {
   const c = ac()
   const t = c.currentTime
@@ -80,7 +80,7 @@ export function knockMo(accent = false) {
   noiseBurst(c, out, t, 0.03, 1800, 0.35)
 }
 
-/** Tiếng "tách" nhỏ khi châm nhang. */
+/** Small crackle when lighting incense. */
 export function strikeMatch() {
   const c = ac()
   const out = c.createGain()
@@ -106,14 +106,14 @@ function noiseBurst(c: AudioContext, dest: AudioNode, t: number, dur: number, fr
   src.start(t)
 }
 
-/** Nền: gió nhẹ + nước + chim hót ban ngày / dế kêu ban đêm. */
+/** Ambience: soft wind, birds during the day, crickets at night. */
 export function startAmbience(dayFn: () => boolean) {
   isDay = dayFn
   const c = ac()
   if (ambienceStarted) return
   ambienceStarted = true
 
-  // gió: nhiễu nâu qua lọc thông thấp, biên độ dao động chậm
+  // wind: low-passed brown noise with a slow gain LFO
   const len = c.sampleRate * 4
   const buf = c.createBuffer(1, len, c.sampleRate)
   const d = buf.getChannelData(0)

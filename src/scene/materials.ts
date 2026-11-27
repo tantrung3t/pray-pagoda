@@ -12,7 +12,7 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
   return t
 }
 
-/** Ngói mũi hài / ngói âm dương: sọc dọc + hàng ngang. */
+/** Traditional clay roof tiles: vertical channels + horizontal rows. */
 const tileTex = canvasTexture(128, 128, (g) => {
   g.fillStyle = '#6e4a3a'
   g.fillRect(0, 0, 128, 128)
@@ -26,7 +26,7 @@ const tileTex = canvasTexture(128, 128, (g) => {
   }
   g.fillStyle = 'rgba(30,18,12,0.45)'
   for (let y = 0; y < 128; y += 16) g.fillRect(0, y, 128, 2)
-  // rêu phong
+  // moss
   for (let i = 0; i < 120; i++) {
     g.fillStyle = `rgba(70,90,50,${Math.random() * 0.18})`
     g.fillRect(Math.random() * 128, Math.random() * 128, 6, 4)
@@ -59,7 +59,7 @@ const grassTex = canvasTexture(256, 256, (g) => {
     g.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 4)
   }
 })
-// UV mặt đất được tính theo mét (xem Ground.tsx)
+// ground UVs are in meters (see Ground.tsx)
 
 const wallTex = canvasTexture(128, 128, (g) => {
   g.fillStyle = '#d9b46a'
@@ -68,7 +68,7 @@ const wallTex = canvasTexture(128, 128, (g) => {
     g.fillStyle = `rgba(${120 + Math.random() * 60},${90 + Math.random() * 40},40,${Math.random() * 0.12})`
     g.fillRect(Math.random() * 128, Math.random() * 128, 3, 3)
   }
-  // vết ố chân tường
+  // stains near the base of the wall
   const grd = g.createLinearGradient(0, 128, 0, 80)
   grd.addColorStop(0, 'rgba(70,60,40,0.4)')
   grd.addColorStop(1, 'rgba(70,60,40,0)')
