@@ -1,0 +1,9 @@
+{
+  // Cloudflare Workers: phục vụ web tĩnh đã build trong thư mục dist
+  "name": "pray-pagoda",
+  "compatibility_date": "2025-11-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
