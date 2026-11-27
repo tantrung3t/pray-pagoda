@@ -118,6 +118,7 @@ export function startAmbience(dayFn: () => boolean) {
   const c = ac()
   if (ambienceStarted) return
   ambienceStarted = true
+  startWater()
 
   // wind: low-passed brown noise with a slow gain LFO
   const len = c.sampleRate * 4
@@ -206,4 +207,63 @@ function cricket() {
     o.stop(t + 0.14)
     am.stop(t + 0.14)
   }
+}
+
+let waterGain: GainNode | null = null
+
+/**
+ * Babbling water from the pond waterfall: white noise through several narrow
+ * band-pass filters whose centre frequencies jump randomly (bubbles and gurgles),
+ * on top of a low-passed rush. Its level follows the listener's distance to the falls.
+ */
+function startWater() {
+  const c = ac()
+  if (waterGain) return
+  waterGain = c.createGain()
+  waterGain.gain.value = 0
+  waterGain.connect(master!)
+
+  const len = c.sampleRate * 3
+  const buf = c.createBuffer(1, len, c.sampleRate)
+  const d = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
+  const src = c.createBufferSource()
+  src.buffer = buf
+  src.loop = true
+
+  const rush = c.createBiquadFilter()
+  rush.type = 'lowpass'
+  rush.frequency.value = 1100
+  const rushGain = c.createGain()
+  rushGain.gain.value = 0.22
+  src.connect(rush).connect(rushGain).connect(waterGain)
+
+  const bands: { f: BiquadFilterNode; g: GainNode }[] = []
+  for (let i = 0; i < 5; i++) {
+    const f = c.createBiquadFilter()
+    f.type = 'bandpass'
+    f.Q.value = 9 + Math.random() * 8
+    f.frequency.value = 600 + Math.random() * 1500
+    const g = c.createGain()
+    g.gain.value = 0.5
+    src.connect(f).connect(g).connect(waterGain)
+    bands.push({ f, g })
+  }
+  src.start()
+
+  window.setInterval(() => {
+    const t = c.currentTime
+    for (const b of bands) {
+      if (Math.random() < 0.55) {
+        b.f.frequency.setTargetAtTime(350 + Math.random() ** 2 * 2600, t, 0.015 + Math.random() * 0.03)
+        b.g.gain.setTargetAtTime(0.2 + Math.random() * 0.9, t, 0.02)
+      }
+    }
+  }, 55)
+}
+
+/** 0..1 proximity to the waterfall; a faint murmur remains everywhere in the grounds. */
+export function setWaterProximity(p: number) {
+  if (!waterGain) return
+  waterGain.gain.setTargetAtTime(0.012 + 0.16 * p, waterGain.context.currentTime, 0.4)
 }

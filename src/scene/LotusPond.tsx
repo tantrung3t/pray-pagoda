@@ -3,6 +3,8 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { M } from './materials'
 import { world } from '../lib/world'
+import { setWaterProximity } from '../lib/audio'
+import { Smoke } from './Smoke'
 
 export const POND = { x: 13, z: 3, rx: 5.6, rz: 4.4 }
 const WATER_Y = -0.15
@@ -268,6 +270,95 @@ function Koi() {
   )
 }
 
+/** Waterfall position on the pond's back edge. */
+export const FALLS = new THREE.Vector3(15.2, 0, -1.25)
+const FALL_TOP = 1.55
+
+const fallVert = /* glsl */ `
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+`
+const fallFrag = /* glsl */ `
+  uniform float uTime;
+  uniform float uNight;
+  varying vec2 vUv;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  void main() {
+    // streaks scrolling downwards
+    vec2 p = vec2(vUv.x * 9.0, vUv.y * 2.5 + uTime * 2.2);
+    float n = noise(p) * 0.6 + noise(p * 2.3 + 7.0) * 0.4;
+    float streak = smoothstep(0.35, 0.85, n);
+    float edge = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x);
+    float a = (0.35 + streak * 0.55) * edge;
+    vec3 col = mix(vec3(0.62, 0.78, 0.85), vec3(0.97, 1.0, 1.0), streak);
+    col *= mix(1.0, 0.35, uNight);
+    gl_FragColor = vec4(col, a);
+    #include <colorspace_fragment>
+  }
+`
+
+/** Small rockery with a waterfall pouring into the pond; also drives the water sound level. */
+function Waterfall() {
+  const mat = useRef<THREE.ShaderMaterial>(null)
+  const foam = useRef<THREE.Mesh>(null)
+  const uniforms = useMemo(() => ({ uTime: { value: 0 }, uNight: { value: 0 } }), [])
+  const rocks = useMemo(
+    () =>
+      [
+        [-0.8, 0.5, -0.5, 0.75], [0.8, 0.45, -0.45, 0.7], [0, 0.6, -0.95, 0.9], [-0.45, 1.25, -0.75, 0.55],
+        [0.5, 1.2, -0.7, 0.5], [0, 1.7, -0.95, 0.5], [-1.4, 0.3, -0.2, 0.5], [1.35, 0.3, -0.15, 0.45],
+      ] as [number, number, number, number][],
+    [],
+  )
+  let acc = 0
+  useFrame(({ camera }, dt) => {
+    uniforms.uTime.value += dt
+    uniforms.uNight.value = world.night
+    if (foam.current) {
+      const s = 1 + Math.sin(uniforms.uTime.value * 3) * 0.04
+      foam.current.scale.set(s, s, 1)
+    }
+    // update the water sound a few times per second, based on camera distance
+    acc += dt
+    if (acc > 0.25) {
+      acc = 0
+      const d = camera.position.distanceTo(FALLS)
+      setWaterProximity(Math.pow(THREE.MathUtils.clamp(1 - (d - 3) / 24, 0, 1), 1.6))
+    }
+  })
+  return (
+    <group position={FALLS}>
+      {rocks.map(([x, y, z, s], i) => (
+        <mesh key={i} position={[x, y, z]} rotation={[i, i * 1.7, i * 0.5]} scale={[s * 1.2, s, s]} material={M.rock} castShadow receiveShadow>
+          <dodecahedronGeometry args={[1, 0]} />
+        </mesh>
+      ))}
+      {/* lip stone the water spills over */}
+      <mesh position={[0, FALL_TOP, -0.35]} material={M.stonePlain} castShadow>
+        <boxGeometry args={[0.8, 0.12, 0.6]} />
+      </mesh>
+      {/* falling sheet of water */}
+      <mesh position={[0, (FALL_TOP + WATER_Y) / 2, -0.06]} rotation={[0.08, 0, 0]}>
+        <planeGeometry args={[0.55, FALL_TOP - WATER_Y, 1, 8]} />
+        <shaderMaterial ref={mat} vertexShader={fallVert} fragmentShader={fallFrag} uniforms={uniforms} transparent depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      {/* foam ring where it lands */}
+      <mesh ref={foam} position={[0, WATER_Y + 0.02, 0.15]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.15, 0.55, 32]} />
+        <meshBasicMaterial color="#e8f4f6" transparent opacity={0.4} depthWrite={false} />
+      </mesh>
+      <group position={[0, WATER_Y + 0.05, 0.1]}>
+        <Smoke count={26} height={0.55} opacity={0.22} color="#f4fbff" />
+      </group>
+    </group>
+  )
+}
+
 export function LotusPond() {
   const lotuses = useMemo(
     () =>
@@ -286,6 +377,7 @@ export function LotusPond() {
       <RimStones />
       <LilyPads />
       <Koi />
+      <Waterfall />
       {lotuses.map((l, i) => (
         <Lotus key={i} {...l} />
       ))}
