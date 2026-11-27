@@ -1,0 +1,154 @@
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+import { M } from './materials'
+import { Smoke } from './Smoke'
+import { BURN_MS, useStore, type IncenseStick } from '../store'
+
+const ASH_Y = 1.36
+const STICK_LEN = 0.62
+const RED_LEN = 0.14
+
+/** Vị trí lỗ cắm nhang theo xoắn ốc hướng dương để phân bố đều trong bát. */
+export function slotPosition(slot: number): [number, number] {
+  const golden = Math.PI * (3 - Math.sqrt(5))
+  const r = 0.05 + 0.3 * Math.sqrt((slot + 0.5) / 45)
+  const a = slot * golden
+  return [Math.cos(a) * r, Math.sin(a) * r]
+}
+
+function Stick({ stick }: { stick: IncenseStick }) {
+  const [x, z] = useMemo(() => slotPosition(stick.slot), [stick.slot])
+  const lean = useMemo(() => [(Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08] as const, [])
+  const body = useRef<THREE.Mesh>(null)
+  const tip = useRef<THREE.Group>(null)
+  const ember = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.6, 0.3), toneMapped: false }), [])
+
+  useFrame(({ clock }) => {
+    const elapsed = Math.max(0, Date.now() - stick.litAt)
+    const left = Math.max(0, 1 - elapsed / BURN_MS)
+    const len = 0.02 + (STICK_LEN - RED_LEN) * left
+    if (body.current) {
+      body.current.scale.y = len
+      body.current.position.y = RED_LEN + len / 2
+    }
+    if (tip.current) tip.current.position.y = RED_LEN + len
+    const f = 4 + Math.sin(clock.elapsedTime * 6 + stick.slot) * 1.5 + Math.sin(clock.elapsedTime * 13.7 + stick.slot * 3) * 0.8
+    ember.color.setRGB(f, f * 0.25, f * 0.05)
+  })
+
+  return (
+    <group position={[x, ASH_Y, z]} rotation={[lean[0], 0, lean[1]]}>
+      <mesh position={[0, RED_LEN / 2, 0]} material={M.stub}>
+        <cylinderGeometry args={[0.009, 0.009, RED_LEN, 5]} />
+      </mesh>
+      <mesh ref={body} material={M.incense}>
+        <cylinderGeometry args={[0.012, 0.012, 1, 6]} />
+      </mesh>
+      <group ref={tip}>
+        <mesh material={ember}>
+          <sphereGeometry args={[0.016, 8, 6]} />
+        </mesh>
+        <Smoke count={36} height={1.6} opacity={0.32} />
+      </group>
+    </group>
+  )
+}
+
+/** Chân nhang đỏ cũ còn lại trong bát (của những người đã đến thắp). */
+function OldStubs() {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const count = 90
+  useLayoutEffect(() => {
+    {
+      const m = ref.current
+      if (!m) return
+      const o = new THREE.Object3D()
+      for (let i = 0; i < count; i++) {
+        const r = Math.sqrt(Math.random()) * 0.36
+        const a = Math.random() * Math.PI * 2
+        o.position.set(Math.cos(a) * r, ASH_Y + 0.05, Math.sin(a) * r)
+        o.rotation.set((Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.3)
+        o.scale.set(1, 0.6 + Math.random() * 0.8, 1)
+        o.updateMatrix()
+        m.setMatrixAt(i, o.matrix)
+      }
+      m.instanceMatrix.needsUpdate = true
+    }
+  }, [])
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, count]} material={M.stub}>
+      <cylinderGeometry args={[0.008, 0.008, 0.12, 4]} />
+    </instancedMesh>
+  )
+}
+
+export function IncenseBurner({ position }: { position: [number, number, number] }) {
+  const incense = useStore((s) => s.incense)
+  const setPanel = useStore((s) => s.setPanel)
+  const urnProfile = useMemo(() => {
+    const pts = [
+      [0.0, 0],
+      [0.3, 0],
+      [0.36, 0.05],
+      [0.42, 0.18],
+      [0.46, 0.32],
+      [0.47, 0.42],
+      [0.5, 0.46],
+      [0.52, 0.5],
+      [0.49, 0.5],
+      [0.45, 0.45],
+    ].map(([x, y]) => new THREE.Vector2(x, y))
+    return new THREE.LatheGeometry(pts, 36)
+  }, [])
+
+  return (
+    <group
+      position={position}
+      onClick={(e) => {
+        e.stopPropagation()
+        setPanel('incense')
+      }}
+      onPointerOver={() => (document.body.style.cursor = 'pointer')}
+      onPointerOut={() => (document.body.style.cursor = '')}
+    >
+      {/* bệ đá */}
+      <mesh position={[0, 0.06, 0]} material={M.stone} castShadow receiveShadow>
+        <boxGeometry args={[1.5, 0.12, 1.5]} />
+      </mesh>
+      <mesh position={[0, 0.45, 0]} material={M.stonePlain} castShadow receiveShadow>
+        <cylinderGeometry args={[0.42, 0.55, 0.7, 8]} />
+      </mesh>
+      <mesh position={[0, 0.83, 0]} material={M.stonePlain} castShadow>
+        <cylinderGeometry args={[0.6, 0.48, 0.1, 8]} />
+      </mesh>
+      {/* lư đồng */}
+      <group position={[0, 0.88, 0]}>
+        <mesh geometry={urnProfile} material={M.bronze} castShadow receiveShadow />
+        {[0, 1, 2].map((i) => {
+          const a = (i / 3) * Math.PI * 2
+          return (
+            <mesh key={i} position={[Math.cos(a) * 0.3, -0.02, Math.sin(a) * 0.3]} material={M.bronze}>
+              <cylinderGeometry args={[0.04, 0.06, 0.1, 8]} />
+            </mesh>
+          )
+        })}
+        {[-1, 1].map((s) => (
+          <mesh key={s} position={[s * 0.52, 0.42, 0]} rotation={[0, s > 0 ? 0 : Math.PI, 0]} material={M.bronze}>
+            <torusGeometry args={[0.09, 0.022, 8, 16, Math.PI]} />
+          </mesh>
+        ))}
+      </group>
+      {/* mặt tro */}
+      <mesh position={[0, ASH_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} material={M.ash} receiveShadow>
+        <circleGeometry args={[0.46, 32]} />
+      </mesh>
+      <OldStubs />
+      {incense.map((s) => (
+        <Stick key={s.id} stick={s} />
+      ))}
+      {/* luôn giữ đèn để tránh biên dịch lại shader khi số đèn thay đổi */}
+      <pointLight position={[0, ASH_Y + 0.5, 0]} color="#ff8a3a" intensity={incense.length > 0 ? 0.6 + incense.length * 0.08 : 0} distance={2.5} />
+    </group>
+  )
+}

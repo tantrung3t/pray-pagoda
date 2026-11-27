@@ -1,0 +1,77 @@
+import { useMemo } from 'react'
+import * as THREE from 'three'
+import type { ThreeEvent } from '@react-three/fiber'
+import { M } from './materials'
+import { POND } from './LotusPond'
+import { useStore } from '../store'
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+
+export function Ground() {
+  const walk = useStore((s) => s.walk)
+  const geom = useMemo(() => {
+    const shape = new THREE.Shape()
+    const S = 200
+    shape.moveTo(-S, -S)
+    shape.lineTo(S, -S)
+    shape.lineTo(S, S)
+    shape.lineTo(-S, S)
+    shape.closePath()
+    const hole = new THREE.Path()
+    hole.absellipse(POND.x, -POND.z, POND.rx, POND.rz, 0, Math.PI * 2, false, 0)
+    shape.holes.push(hole)
+    const g = new THREE.ShapeGeometry(shape, 48)
+    g.rotateX(-Math.PI / 2)
+    // UV theo mét để texture cỏ lặp đều
+    const uv = g.attributes.uv as THREE.BufferAttribute
+    const pos = g.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 5, pos.getZ(i) / 5)
+    return g
+  }, [])
+  const paving = useMemo(() => {
+    const m = M.stone.clone()
+    m.map = M.stone.map!.clone()
+    m.map.repeat.set(4, 8)
+    m.map.needsUpdate = true
+    return m
+  }, [])
+  const path = useMemo(() => {
+    const m = M.stone.clone()
+    m.map = M.stone.map!.clone()
+    m.map.repeat.set(1.5, 6)
+    m.map.needsUpdate = true
+    return m
+  }, [])
+
+  const onClick = (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 6) return // đang kéo xoay camera
+    e.stopPropagation()
+    const p = e.point
+    const inside = p.z < 17
+    walk([clamp(p.x, -18.5, 18.5), 0, inside ? clamp(p.z, -21, 16) : clamp(p.z, 17.5, 34)])
+  }
+
+  return (
+    <group>
+      {/* thảm cỏ, khoét lỗ chỗ hồ sen */}
+      <mesh geometry={geom} receiveShadow onClick={onClick}>
+        <meshStandardMaterial map={M.grass.map!} roughness={1} />
+      </mesh>
+      {/* sân lát đá */}
+      <mesh position={[0, 0.02, 4.5]} rotation={[-Math.PI / 2, 0, 0]} material={paving} receiveShadow onClick={onClick}>
+        <planeGeometry args={[13, 23]} />
+      </mesh>
+      {/* đường vào ngoài cổng */}
+      <mesh position={[0, 0.02, 30]} rotation={[-Math.PI / 2, 0, 0]} material={path} receiveShadow onClick={onClick}>
+        <planeGeometry args={[3.6, 26]} />
+      </mesh>
+      {/* lối sang hồ sen và lầu chuông */}
+      <mesh position={[7.0, 0.015, 3]} rotation={[-Math.PI / 2, 0, 0]} material={path} receiveShadow onClick={onClick}>
+        <planeGeometry args={[1.4, 2.2]} />
+      </mesh>
+      <mesh position={[-9.5, 0.015, 2]} rotation={[-Math.PI / 2, 0, Math.PI / 2]} material={path} receiveShadow onClick={onClick}>
+        <planeGeometry args={[2.2, 6.5]} />
+      </mesh>
+    </group>
+  )
+}
