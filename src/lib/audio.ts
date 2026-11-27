@@ -17,6 +17,12 @@ function ac() {
   return ctx
 }
 
+/** Shared audio context and master bus, created lazily (used by the music engine). */
+export function audioGraph() {
+  ac()
+  return { ctx: ctx!, master: master! }
+}
+
 export function setMuted(muted: boolean) {
   ac()
   master!.gain.setTargetAtTime(muted ? 0 : 0.9, ctx!.currentTime, 0.15)

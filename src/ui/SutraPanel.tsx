@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { knockMo, ringBell } from '../lib/audio'
+import { setMusicDucked } from '../lib/music'
 import { HEART_SUTRA } from '../lib/sutras'
 
 export function SutraPanel() {
@@ -11,6 +12,11 @@ export function SutraPanel() {
   const [playing, setPlaying] = useState(false)
   const [bpm, setBpm] = useState(100)
   const active = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    setMusicDucked(playing)
+    return () => setMusicDucked(false)
+  }, [playing])
 
   useEffect(() => {
     if (!playing) return

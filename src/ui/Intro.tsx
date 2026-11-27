@@ -2,12 +2,14 @@ import { useMemo } from 'react'
 import { useStore } from '../store'
 import { lunarLabel, lunarOccasion, solarToLunar } from '../lib/lunar'
 import { ringBell, setMuted, startAmbience } from '../lib/audio'
+import { setMusicOn } from '../lib/music'
 import { world } from '../lib/world'
 
 export function Intro() {
   const enter = useStore((s) => s.enter)
   const goTo = useStore((s) => s.goTo)
   const sound = useStore((s) => s.sound)
+  const music = useStore((s) => s.music)
   const lunar = useMemo(() => solarToLunar(new Date()), [])
   const occasion = lunarOccasion(lunar)
 
@@ -16,6 +18,7 @@ export function Intro() {
     startAmbience(() => world.night < 0.5)
     setMuted(!sound)
     ringBell(0.8)
+    setMusicOn(music, () => world.night > 0.5)
     enter()
     goTo('gate')
   }

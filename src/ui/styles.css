@@ -63,6 +63,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 14px; display: flex; align-items: center; gap: 8px;
 }
 .chip.icon { padding: 8px 11px; }
+.chip.icon.off { opacity: 0.45; filter: grayscale(1); }
 .chip.burning {
   position: absolute; top: 64px; left: 16px; cursor: pointer; color: #ffd8a0; animation: glow 3s ease-in-out infinite;
 }

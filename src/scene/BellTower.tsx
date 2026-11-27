@@ -6,6 +6,7 @@ import { Roof } from './Roof'
 import { M } from './materials'
 import { useStore } from '../store'
 import { ringBell } from '../lib/audio'
+import { duckMusic } from '../lib/music'
 
 /** Bell tower: click the bell or the striker to ring it. */
 export function BellTower({ position }: { position: [number, number, number] }) {
@@ -38,6 +39,7 @@ export function BellTower({ position }: { position: [number, number, number] }) 
     // the striker hits the bell after 0.35s
     const id = window.setTimeout(() => {
       ringBell()
+      duckMusic(0.3, 6)
       anim.current.vel += 0.9
     }, 350)
     return () => clearTimeout(id)

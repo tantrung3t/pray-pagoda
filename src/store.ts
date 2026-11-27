@@ -25,6 +25,7 @@ type Panel = null | 'incense' | 'sutra'
 interface State {
   entered: boolean
   sound: boolean
+  music: boolean
   timeMode: TimeMode
   focus: HotspotKey
   focusNonce: number
@@ -37,6 +38,7 @@ interface State {
 
   enter: () => void
   setSound: (on: boolean) => void
+  setMusic: (on: boolean) => void
   setTimeMode: (m: TimeMode) => void
   goTo: (k: HotspotKey) => void
   walk: (p: [number, number, number]) => void
@@ -54,6 +56,7 @@ export const useStore = create<State>()(
     (set, get) => ({
       entered: false,
       sound: true,
+      music: true,
       timeMode: 'auto',
       focus: 'gate',
       focusNonce: 0,
@@ -66,6 +69,7 @@ export const useStore = create<State>()(
 
       enter: () => set({ entered: true }),
       setSound: (sound) => set({ sound }),
+      setMusic: (music) => set({ music }),
       setTimeMode: (timeMode) => set({ timeMode }),
       goTo: (focus) => set((s) => ({ focus, focusNonce: s.focusNonce + 1, walkTo: null })),
       walk: (walkTo) => set({ walkTo }),
@@ -99,7 +103,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'chua-ao',
-      partialize: (s) => ({ sound: s.sound, timeMode: s.timeMode, incense: s.incense, offerings: s.offerings }),
+      partialize: (s) => ({ sound: s.sound, music: s.music, timeMode: s.timeMode, incense: s.incense, offerings: s.offerings }),
     },
   ),
 )

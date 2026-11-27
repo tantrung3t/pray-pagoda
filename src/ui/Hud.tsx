@@ -3,6 +3,7 @@ import { BURN_MS, useStore } from '../store'
 import { HOTSPOTS, HOTSPOT_ORDER } from '../lib/hotspots'
 import { lunarLabel, lunarOccasion, solarToLunar } from '../lib/lunar'
 import { setMuted } from '../lib/audio'
+import { setMusicOn } from '../lib/music'
 import type { TimeMode } from '../lib/world'
 
 const TIME_OPTIONS: { key: TimeMode; label: string; icon: string }[] = [
@@ -55,6 +56,17 @@ export function Hud() {
               </button>
             ))}
           </div>
+          <button
+            className={s.music ? 'chip icon' : 'chip icon off'}
+            aria-label={s.music ? 'Tắt nhạc thiền' : 'Bật nhạc thiền'}
+            title={s.music ? 'Tắt nhạc thiền' : 'Bật nhạc thiền'}
+            onClick={() => {
+              setMusicOn(!s.music)
+              s.setMusic(!s.music)
+            }}
+          >
+            🎵
+          </button>
           <button
             className="chip icon"
             aria-label={s.sound ? 'Tắt âm thanh' : 'Bật âm thanh'}
