@@ -32,11 +32,11 @@ export function Plaque({ text, position, width = 2.4, height = 0.6 }: { text: st
 
 /** Red lantern that glows at night. */
 export function Lantern({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c42a1c', emissive: '#ff5a2a', emissiveIntensity: 0.2, roughness: 0.6 }), [])
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c42a1c', emissive: '#ff3412', emissiveIntensity: 0.2, roughness: 0.6 }), [])
   const seed = useMemo(() => Math.random() * 10, [])
   const ref = useRef<THREE.Group>(null)
   useFrame(({ clock }) => {
-    mat.emissiveIntensity = 0.15 + world.night * (2.6 + Math.sin(clock.elapsedTime * 3 + seed) * 0.15)
+    mat.emissiveIntensity = 0.15 + world.night * (1.5 + Math.sin(clock.elapsedTime * 3 + seed) * 0.1)
     if (ref.current) ref.current.rotation.z = Math.sin(clock.elapsedTime * 0.8 + seed) * 0.04
   })
   return (

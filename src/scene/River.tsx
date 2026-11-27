@@ -118,6 +118,8 @@ function Dock() {
           <boxGeometry args={[0.2, 0.14, 0.2]} />
           <meshBasicMaterial color={[3, 1.8, 0.8]} toneMapped={false} />
         </mesh>
+        {/* warm glow of the stone lantern over the landing */}
+        <pointLight position={[0, 1.15, 0]} color="#ffb066" intensity={6} distance={12} decay={1.6} />
         <mesh position={[0, 1.235, 0]} material={M.stonePlain}>
           <boxGeometry args={[0.44, 0.05, 0.44]} />
         </mesh>

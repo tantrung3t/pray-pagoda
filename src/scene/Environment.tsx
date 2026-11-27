@@ -156,7 +156,7 @@ export function DayNightEnvironment() {
       env.rt = rt
       scene.environment = rt.texture
     }
-    scene.environmentIntensity = THREE.MathUtils.lerp(0.32, 0.12, world.night)
+    scene.environmentIntensity = THREE.MathUtils.lerp(0.32, 0.2, world.night)
 
     sample(h, 1, uniforms.uZenith.value)
     sample(h, 2, uniforms.uHorizon.value)
@@ -176,7 +176,7 @@ export function DayNightEnvironment() {
       sunTarget.position.copy(player.pos)
       s.position.copy(player.pos).addScaledVector(dir, 60)
       s.color.copy(night ? tmpA.set('#9fb4ff') : sunColor)
-      s.intensity = night ? 0.5 * world.night : intensity * 0.7
+      s.intensity = night ? 0.8 * world.night : intensity * 0.7
     }
     if (hemi.current) {
       hemi.current.color.set('#bcd2ff')
