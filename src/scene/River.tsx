@@ -28,6 +28,9 @@ function stripGeometry(y: number, zFrom: (x: number) => number, zTo: (x: number)
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  const uv: number[] = []
+  for (let k = 0; k < pos.length; k += 3) uv.push(pos[k] / 4, pos[k + 2] / 4)
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   g.setIndex(idx)
   g.computeVertexNormals()
   return g
@@ -118,7 +121,7 @@ function Dock() {
         <mesh position={[0, 1.235, 0]} material={M.stonePlain}>
           <boxGeometry args={[0.44, 0.05, 0.44]} />
         </mesh>
-        <mesh position={[0, 1.32, 0]} material={M.tile}>
+        <mesh position={[0, 1.32, 0]} material={M.tileSolid}>
           <coneGeometry args={[0.42, 0.25, 4]} />
         </mesh>
       </group>
@@ -263,7 +266,7 @@ export function River() {
         </mesh>
       ))}
       <mesh geometry={geoms.water}>
-        <WaterMaterial flow={[0.35, 0]} opacity={0.86} deep="#20403a" />
+        <WaterMaterial flow={[0.35, 0]} opacity={0.92} deep="#2a3f36" repeat={1} />
       </mesh>
       <Reeds />
       <Dock />

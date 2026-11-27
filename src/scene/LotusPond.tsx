@@ -5,6 +5,7 @@ import { M } from './materials'
 import { world } from '../lib/world'
 import { Smoke } from './Smoke'
 import { WaterMaterial } from './WaterMaterial'
+import { rockGeometry } from './Vegetation'
 
 import { POND, FALLS } from '../lib/layout'
 export { POND, FALLS }
@@ -14,7 +15,7 @@ function Water() {
   return (
     <mesh position={[POND.x, WATER_Y, POND.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[POND.rx, POND.rz, 1]}>
       <circleGeometry args={[1, 64]} />
-      <WaterMaterial />
+      <WaterMaterial repeat={2.5} deep="#24382e" />
     </mesh>
   )
 }
@@ -36,6 +37,7 @@ function PondBasin() {
 }
 
 function RimStones() {
+  const rimGeom = useMemo(() => rockGeometry(11), [])
   const ref = useRef<THREE.InstancedMesh>(null)
   const n = 70
   useLayoutEffect(() => {
@@ -52,9 +54,7 @@ function RimStones() {
     ref.current!.instanceMatrix.needsUpdate = true
   }, [])
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, n]} material={M.rock} castShadow receiveShadow>
-      <dodecahedronGeometry args={[1, 0]} />
-    </instancedMesh>
+    <instancedMesh ref={ref} args={[rimGeom, undefined, n]} material={M.rock} castShadow receiveShadow />
   )
 }
 
@@ -242,6 +242,7 @@ const fallFrag = /* glsl */ `
 
 /** Small rockery with a waterfall pouring into the pond. */
 function Waterfall() {
+  const fallRock = useMemo(() => rockGeometry(21), [])
   const mat = useRef<THREE.ShaderMaterial>(null)
   const foam = useRef<THREE.Mesh>(null)
   const uniforms = useMemo(() => ({ uTime: { value: 0 }, uNight: { value: 0 } }), [])
@@ -264,9 +265,7 @@ function Waterfall() {
   return (
     <group position={FALLS}>
       {rocks.map(([x, y, z, s], i) => (
-        <mesh key={i} position={[x, y, z]} rotation={[i, i * 1.7, i * 0.5]} scale={[s * 1.2, s, s]} material={M.rock} castShadow receiveShadow>
-          <dodecahedronGeometry args={[1, 0]} />
-        </mesh>
+        <mesh key={i} geometry={fallRock} position={[x, y, z]} rotation={[i, i * 1.7, i * 0.5]} scale={[s * 1.2, s, s]} material={M.rock} castShadow receiveShadow />
       ))}
       {/* lip stone the water spills over */}
       <mesh position={[0, FALL_TOP, -0.35]} material={M.stonePlain} castShadow>

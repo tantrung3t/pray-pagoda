@@ -1,4 +1,7 @@
-import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing'
+import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { ToneMappingMode } from 'postprocessing'
+import { useStore } from '../store'
+import { QUALITY } from '../lib/quality'
 import { MainHall, Gate, BoundaryWall } from './Architecture'
 import { Altar } from './Altar'
 import { IncenseBurner } from './IncenseBurner'
@@ -8,6 +11,8 @@ import { Tree, Bamboo, Mountains, Fireflies, Rocks, Banyan } from './Nature'
 import { River, WaterSound } from './River'
 import { WishTree } from './WishTree'
 import { Npcs } from './npc/Npcs'
+import { Undergrowth, type ModelName } from './Vegetation'
+import { POND } from '../lib/layout'
 import { Ground } from './Ground'
 import { DayNightEnvironment } from './Environment'
 import { CameraRig } from './CameraRig'
@@ -24,7 +29,24 @@ const OUTER_TREES: [number, number, number, number][] = [
   [-12, 46, 1.3, 20], [14, 46.5, 1.2, 24], [-22, 68, 1.6, 25], [10, 68, 1.5, 26], [33, 66, 1.7, 27], [-40, 64, 1.5, 28],
 ]
 
+/** Shrubs and ferns: along the walls, beside the main hall, around the pond and under the banyan. */
+const UNDERGROWTH: { name: ModelName; x: number; z: number; s: number }[] = (() => {
+  const out: { name: ModelName; x: number; z: number; s: number }[] = []
+  for (let x = -15; x <= 15; x += 3.2) out.push({ name: 'shrub_03', x, z: -22.6, s: 1.5 })
+  for (const sx of [-19, 19]) for (let z = -18; z <= 12; z += 3.6) if (!(sx < 0 && z > -2 && z < 6)) out.push({ name: z % 2 ? 'shrub_03' : 'shrub_04', x: sx, z, s: z % 2 ? 1.4 : 2.2 })
+  for (const sx of [-10.2, 10.2]) for (let z = -16.5; z <= -7.5; z += 2.2) out.push({ name: 'shrub_04', x: sx, z, s: 2.4 })
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI * (1.05 + (i / 9) * 0.9)
+    out.push({ name: i % 3 ? 'fern_02' : 'shrub_04', x: POND.x + Math.cos(a) * (POND.rx + 1.1), z: POND.z + Math.sin(a) * (POND.rz + 1.1), s: i % 3 ? 1.1 : 2 })
+  }
+  for (const [x, z] of [[-13, 14], [-14.5, 10], [-12.5, 8], [-8.2, 14.2], [-7.6, 12.4]]) out.push({ name: 'fern_02', x, z, s: 1.2 })
+  for (const sx of [-1, 1]) for (const x of [3, 5, 7]) out.push({ name: 'shrub_03', x: sx * x, z: 15.6, s: 1.2 })
+  return out
+})()
+
 export function Experience() {
+  const quality = useStore((s) => s.quality)
+  const q = QUALITY[quality]
   return (
     <>
       <DayNightEnvironment />
@@ -58,15 +80,34 @@ export function Experience() {
       <Bamboo position={[17.5, 0, -21]} count={10} seed={2} />
       <Bamboo position={[-17.5, 0, 14]} count={8} seed={3} />
       <Bamboo position={[17.8, 0, 13.5]} count={8} seed={4} />
+      <Undergrowth items={UNDERGROWTH} />
       <Rocks items={[[18.2, 7, 0.7], [17.6, 8.3, 0.45], [7.6, -1.2, 0.5], [10, 8.2, 0.4], [-15.5, 6, 0.5], [-10.5, -4, 0.35]]} />
 
       <Fireflies center={[13, 0, 3]} radius={7} count={50} />
       <Fireflies center={[-4, 0, 6]} radius={10} count={30} />
       <Fireflies center={[0, 0, 52]} radius={14} count={45} />
 
-      <EffectComposer multisampling={4}>
-        <Bloom mipmapBlur intensity={0.65} luminanceThreshold={0.95} luminanceSmoothing={0.2} />
-        <Vignette offset={0.25} darkness={0.55} />
+      {/* ambient occlusion, bloom on bright lights, filmic AgX tone mapping and SMAA anti-aliasing */}
+      <EffectComposer multisampling={0} key={quality}>
+        {q.ao !== 'off' ? (
+          <N8AO
+            ref={(p: unknown) => {
+              // tone mapping comes later in the chain, so the AO pass must output linear colour
+              if (p) (p as { configuration: { gammaCorrection: boolean } }).configuration.gammaCorrection = false
+            }}
+            halfRes={q.ao === 'half'}
+            aoRadius={1.6}
+            distanceFalloff={1.2}
+            intensity={2.4}
+            quality={q.ao === 'full' ? 'high' : 'medium'}
+          />
+        ) : (
+          <></>
+        )}
+        {q.bloom ? <Bloom mipmapBlur intensity={0.55} luminanceThreshold={1.6} luminanceSmoothing={0.4} /> : <></>}
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        <SMAA />
+        <Vignette offset={0.3} darkness={0.42} />
       </EffectComposer>
     </>
   )

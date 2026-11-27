@@ -43,8 +43,9 @@ export function CameraRig() {
       c.update()
       return
     }
-    if (frozen.current) return
+    if (frozen.current && lastTeleport.current === player.teleportNonce) return
     if (lastTeleport.current !== player.teleportNonce) {
+      frozen.current = false
       // snap behind the player
       lastTeleport.current = player.teleportNonce
       c.target.set(player.pos.x, player.pos.y + EYE, player.pos.z)

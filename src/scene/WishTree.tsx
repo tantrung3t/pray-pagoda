@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { M } from './materials'
 import { Plaque } from './Architecture'
+import { RealTree } from './Vegetation'
 import { SpeechBubble } from './SpeechBubble'
 import { WISH_SLOTS, useStore, type Wish } from '../store'
 import { softChime } from '../lib/audio'
@@ -196,11 +197,7 @@ export function WishTree() {
           </mesh>
         </group>
       ))}
-      {[[0, 4.9, 0, 1.9], [1.3, 4.5, 0.6, 1.3], [-1.2, 4.5, -0.5, 1.4], [0.4, 4.4, -1.4, 1.2], [-0.5, 4.4, 1.4, 1.3], [0, 5.8, 0, 1.2]].map(([x, y, z, s], i) => (
-        <mesh key={i} position={[x, y, z]} scale={[s, s * 0.75, s]} material={i % 2 ? M.leaf : M.leafDark} castShadow>
-          <icosahedronGeometry args={[1, 1]} />
-        </mesh>
-      ))}
+      <RealTree position={[0, 0, 0]} size={7.5} seed={9} />
       {decor.map((d, i) => (
         <Ribbon key={`d${i}`} point={d.point} seed={d.seed} />
       ))}

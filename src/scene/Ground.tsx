@@ -20,35 +20,17 @@ export function Ground() {
     shape.holes.push(hole, riverHolePath())
     const g = new THREE.ShapeGeometry(shape, 48)
     g.rotateX(-Math.PI / 2)
-    // UVs in meters so the grass texture tiles evenly
-    const uv = g.attributes.uv as THREE.BufferAttribute
-    const pos = g.attributes.position as THREE.BufferAttribute
-    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 5, pos.getZ(i) / 5)
     return g
   }, [])
-  const paving = useMemo(() => {
-    const m = M.stone.clone()
-    m.map = M.stone.map!.clone()
-    m.map.repeat.set(4, 8)
-    m.map.needsUpdate = true
-    return m
-  }, [])
-  const path = useMemo(() => {
-    const m = M.stone.clone()
-    m.map = M.stone.map!.clone()
-    m.map.repeat.set(1.5, 6)
-    m.map.needsUpdate = true
-    return m
-  }, [])
+  const paving = M.courtyard
+  const path = M.path
 
   const onClick = onGroundClick
 
   return (
     <group>
       {/* grass, with a hole cut out for the pond */}
-      <mesh geometry={geom} receiveShadow onClick={onClick}>
-        <meshStandardMaterial map={M.grass.map!} roughness={1} />
-      </mesh>
+      <mesh geometry={geom} material={M.grass} receiveShadow onClick={onClick} />
       {/* paved courtyard */}
       <mesh position={[0, 0.02, 4.5]} rotation={[-Math.PI / 2, 0, 0]} material={paving} receiveShadow onClick={onClick}>
         <planeGeometry args={[13, 23]} />

@@ -42,7 +42,8 @@ export function updateWorld(hour: number) {
   // sunrise at 6h, sunset at 18h
   const a = ((hour - 6) / 12) * Math.PI
   const elev = Math.sin(a)
-  world.sunDir.set(Math.cos(a) * 0.85, elev, -0.45).normalize()
+  // the sun crosses the sky in front of the main hall, so its facade is lit from the side
+  world.sunDir.set(Math.cos(a) * 0.85, elev, 0.55).normalize()
   world.night = smooth(0.12, -0.18, elev)
   world.golden = (1 - smooth(0.0, 0.35, Math.abs(elev))) * (1 - world.night)
 }

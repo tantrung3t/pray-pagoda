@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { M } from './materials'
 import { world } from '../lib/world'
 import { BANYAN } from '../lib/layout'
+import { RealTree, rockGeometry } from './Vegetation'
 
 function rng(seed: number) {
   let s = seed
@@ -13,38 +14,9 @@ function rng(seed: number) {
   }
 }
 
-/** Low-poly old tree (bodhi / banyan). */
-export function Tree({ position, scale = 1, seed = 1, dark = false }: { position: [number, number, number]; scale?: number; seed?: number; dark?: boolean }) {
-  const blobs = useMemo(() => {
-    const r = rng(seed * 9973)
-    return Array.from({ length: 6 }, () => ({
-      p: [(r() - 0.5) * 2.6, 3.6 + r() * 1.6, (r() - 0.5) * 2.6] as [number, number, number],
-      s: 1.1 + r() * 0.9,
-    }))
-  }, [seed])
-  const ref = useRef<THREE.Group>(null)
-  useFrame(({ clock }) => {
-    if (ref.current) ref.current.rotation.z = Math.sin(clock.elapsedTime * 0.5 + seed) * 0.012
-  })
-  return (
-    <group position={position} scale={scale}>
-      <mesh position={[0, 1.6, 0]} material={M.trunk} castShadow>
-        <cylinderGeometry args={[0.22, 0.38, 3.2, 7]} />
-      </mesh>
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * 0.5, 3.1, 0.1]} rotation={[0, 0, -s * 0.7]} material={M.trunk}>
-          <cylinderGeometry args={[0.08, 0.14, 1.4, 5]} />
-        </mesh>
-      ))}
-      <group ref={ref}>
-        {blobs.map((b, i) => (
-          <mesh key={i} position={b.p} scale={b.s} material={dark || i % 2 ? M.leafDark : M.leaf} castShadow receiveShadow>
-            <icosahedronGeometry args={[1, 1]} />
-          </mesh>
-        ))}
-      </group>
-    </group>
-  )
+/** Large tree (photo-scanned); `scale` 1 is about 9 m tall. */
+export function Tree({ position, scale = 1, seed = 1 }: { position: [number, number, number]; scale?: number; seed?: number; dark?: boolean }) {
+  return <RealTree position={position} size={9 * scale} seed={seed} />
 }
 
 /** Bamboo clump. */
@@ -75,26 +47,25 @@ export function Bamboo({ position, count = 9, seed = 3 }: { position: [number, n
   )
 }
 
-/** Distant mountains fading into the fog. */
+/** Rolling hills and mountains around the valley, fading into the haze. */
 export function Mountains() {
-  const peaks = useMemo(() => {
-    const r = rng(42)
-    return Array.from({ length: 22 }, (_, i) => {
-      const a = (i / 22) * Math.PI * 2 + r() * 0.2
-      const d = 95 + r() * 40
-      return { x: Math.cos(a) * d, z: Math.sin(a) * d, h: 18 + r() * 30, w: 22 + r() * 25 }
-    })
+  const geom = useMemo(() => {
+    const g = new THREE.RingGeometry(70, 320, 160, 40)
+    g.rotateX(-Math.PI / 2)
+    const p = g.attributes.position as THREE.BufferAttribute
+    const n = (x: number, z: number) => Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017 - 0.4) + 0.5 * Math.sin(x * 0.053 + z * 0.041) + 0.25 * Math.sin(x * 0.11 - z * 0.13 + 2)
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i)
+      const z = p.getZ(i)
+      const d = Math.hypot(x, z)
+      const rise = THREE.MathUtils.smoothstep(d, 70, 170)
+      const h = (n(x, z) * 0.5 + 0.6) * rise * (18 + 50 * THREE.MathUtils.smoothstep(d, 120, 300))
+      p.setY(i, Math.max(-1, h - 1))
+    }
+    g.computeVertexNormals()
+    return g
   }, [])
-  return (
-    <group>
-      {peaks.map((p, i) => (
-        <mesh key={i} position={[p.x, p.h / 2 - 2, p.z]}>
-          <coneGeometry args={[p.w, p.h, 6]} />
-          <meshStandardMaterial color={i % 2 ? '#4d6b4f' : '#5a7a5a'} roughness={1} flatShading />
-        </mesh>
-      ))}
-    </group>
-  )
+  return <mesh geometry={geom} material={M.mountain} receiveShadow />
 }
 
 /** Fireflies, only visible at night. */
@@ -170,71 +141,47 @@ export function Rocks({ items }: { items: [number, number, number][] }) {
     ref.current!.instanceMatrix.needsUpdate = true
   }, [items])
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, items.length]} material={M.rock} castShadow receiveShadow>
-      <dodecahedronGeometry args={[1, 0]} />
-    </instancedMesh>
+    <instancedMesh ref={ref} args={[rockGeometry(3), undefined, items.length]} material={M.rock} castShadow receiveShadow />
   )
 }
 
 
-/** Old banyan tree (cay da): thick buttressed trunk, spreading canopy and hanging aerial roots. */
+/** Old banyan tree (cay da): a scanned canopy, a thick trunk and curtains of aerial roots. */
 export function Banyan() {
-  const r = useMemo(() => rng(777), [])
-  const parts = useMemo(() => {
-    const blobs = Array.from({ length: 11 }, (_, i) => {
-      const a = (i / 11) * Math.PI * 2 + r() * 0.4
-      const d = i === 0 ? 0 : 1.6 + r() * 2.6
-      return { p: [Math.cos(a) * d, 5.4 + r() * 1.4 - d * 0.15, Math.sin(a) * d] as [number, number, number], s: [1.9 + r(), 1.1 + r() * 0.4, 1.9 + r()] as [number, number, number] }
-    })
-    const roots = Array.from({ length: 34 }, () => {
+  const roots = useMemo(() => {
+    const r = rng(777)
+    return Array.from({ length: 46 }, () => {
       const a = r() * Math.PI * 2
-      const d = 1.2 + r() * 3.4
-      const len = 1.2 + r() * 2.8
-      return { x: Math.cos(a) * d, z: Math.sin(a) * d, top: 4.6 - d * 0.2, len }
+      const d = 1.4 + r() * 4.2
+      const len = 1.5 + r() * 3.5
+      return { x: Math.cos(a) * d, z: Math.sin(a) * d, top: 5.4 - d * 0.18, len }
     })
-    const branches = Array.from({ length: 5 }, (_, i) => {
-      const a = (i / 5) * Math.PI * 2 + 0.3
-      return { a, tilt: 1.05 + r() * 0.2, len: 3 + r() }
-    })
-    return { blobs, roots, branches }
-  }, [r])
+  }, [])
   return (
     <group position={BANYAN}>
-      {/* main trunk and buttress roots */}
-      <mesh position={[0, 2.2, 0]} material={M.trunk} castShadow receiveShadow>
-        <cylinderGeometry args={[0.65, 1.05, 4.4, 9]} />
+      <RealTree position={[0, 0, 0]} size={13} seed={4} />
+      {/* massive trunk with buttress roots and old aerial roots grown into pillars */}
+      <mesh position={[0, 1.8, 0]} material={M.trunk} castShadow receiveShadow>
+        <cylinderGeometry args={[0.6, 1.0, 3.6, 12]} />
       </mesh>
-      {Array.from({ length: 6 }, (_, i) => {
-        const a = (i / 6) * Math.PI * 2
+      {Array.from({ length: 7 }, (_, i) => {
+        const a = (i / 7) * Math.PI * 2
         return (
-          <group key={i} position={[Math.cos(a) * 1.0, 0, Math.sin(a) * 1.0]} rotation={[0, -a, 0]}>
-            <mesh position={[0, 0.45, 0]} rotation={[0, 0, 0.55]} scale={[1, 1, 0.45]} material={M.trunk} castShadow>
-              <coneGeometry args={[0.45, 1.4, 6]} />
+          <group key={i} position={[Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95]} rotation={[0, -a, 0]}>
+            <mesh position={[0, 0.4, 0]} rotation={[0, 0, 0.6]} scale={[1, 1, 0.4]} material={M.trunk} castShadow>
+              <coneGeometry args={[0.42, 1.3, 7]} />
             </mesh>
           </group>
         )
       })}
-      {/* secondary trunks grown from old aerial roots */}
       {[[1.4, 0.8, 0.12], [-1.1, 1.3, -0.1], [0.3, -1.6, 0.08]].map(([x, z, lean], i) => (
-        <mesh key={i} position={[x, 2.1, z]} rotation={[lean, 0, -lean]} material={M.trunk} castShadow>
-          <cylinderGeometry args={[0.18, 0.3, 4.2, 7]} />
+        <mesh key={i} position={[x, 2.4, z]} rotation={[lean, 0, -lean]} material={M.trunk} castShadow>
+          <cylinderGeometry args={[0.16, 0.26, 4.8, 8]} />
         </mesh>
       ))}
-      {parts.branches.map((b, i) => (
-        <group key={i} position={[0, 4, 0]} rotation={[0, -b.a, 0]}>
-          <mesh position={[b.len / 2, 0.5, 0]} rotation={[0, 0, -b.tilt]} material={M.trunk} castShadow>
-            <cylinderGeometry args={[0.14, 0.3, b.len, 6]} />
-          </mesh>
-        </group>
-      ))}
-      {parts.blobs.map((b, i) => (
-        <mesh key={i} position={b.p} scale={b.s} material={i % 3 ? M.leafDark : M.leaf} castShadow receiveShadow>
-          <icosahedronGeometry args={[1, 1]} />
-        </mesh>
-      ))}
-      {parts.roots.map((rt, i) => (
+      {roots.map((rt, i) => (
         <mesh key={i} position={[rt.x, rt.top - rt.len / 2, rt.z]} material={M.trunk}>
-          <cylinderGeometry args={[0.015, 0.025, rt.len, 4]} />
+          <cylinderGeometry args={[0.012, 0.022, rt.len, 4]} />
         </mesh>
       ))}
     </group>

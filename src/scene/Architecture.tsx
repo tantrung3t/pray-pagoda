@@ -218,7 +218,7 @@ export function Gate({ position }: { position: [number, number, number] }) {
           <mesh position={[0, 2.3, 0]} material={M.wall} castShadow>
             <boxGeometry args={[0.8, 4.6, 0.8]} />
           </mesh>
-          <mesh position={[0, 4.75, 0]} material={M.tile} castShadow>
+          <mesh position={[0, 4.75, 0]} material={M.tileSolid} castShadow>
             <boxGeometry args={[1.0, 0.3, 1.0]} />
           </mesh>
           <mesh position={[0, 5.15, 0]} material={M.gold}>
@@ -249,7 +249,7 @@ export function BoundaryWall() {
           <mesh position={[0, H / 2, 0]} material={M.wall} castShadow receiveShadow>
             <boxGeometry args={[len, H, 0.4]} />
           </mesh>
-          <mesh position={[0, H + 0.08, 0]} material={M.tile} castShadow>
+          <mesh position={[0, H + 0.08, 0]} material={M.tileSolid} castShadow>
             <boxGeometry args={[len + 0.2, 0.16, 0.75]} />
           </mesh>
         </group>

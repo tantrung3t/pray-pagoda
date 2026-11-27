@@ -1,8 +1,11 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { world, targetHour, updateWorld } from '../lib/world'
 import { useStore } from '../store'
+import { Sky } from 'three/examples/jsm/objects/Sky.js'
+import { player } from '../lib/player'
+import { QUALITY } from '../lib/quality'
 
 type Key = [number, string, string, string, number]
 // [hour, zenith, horizon, sun color, sun intensity]
@@ -41,7 +44,8 @@ function sampleIntensity(h: number) {
   return 0
 }
 
-const skyVert = /* glsl */ `
+// Night layer drawn over the physical sky: deep blue gradient, stars and the moon's glow.
+const nightVert = /* glsl */ `
   varying vec3 vDir;
   void main() {
     vDir = normalize(position);
@@ -49,59 +53,83 @@ const skyVert = /* glsl */ `
     gl_Position = p.xyww;
   }
 `
-const skyFrag = /* glsl */ `
-  uniform vec3 uZenith, uHorizon, uSunColor, uSun, uMoon;
-  uniform float uNight, uTime, uSunUp;
+const nightFrag = /* glsl */ `
+  uniform vec3 uZenith, uHorizon, uMoon;
+  uniform float uNight, uTime;
   varying vec3 vDir;
   float hash(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }
   void main(){
     vec3 d = normalize(vDir);
     float h = d.y;
-    vec3 col = mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.55));
-    col = mix(col, uHorizon * 0.8, smoothstep(0.0, -0.2, h));
-    float sd = max(dot(d, uSun), 0.0);
-    col += uSunColor * (pow(sd, 6.0) * 0.35 + pow(sd, 60.0) * 0.6) * uSunUp;
-    col += uSunColor * smoothstep(0.9993, 0.9997, sd) * 6.0 * uSunUp;
-    // stars
-    vec3 cell = floor(d * 260.0);
+    vec3 col = mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.5));
+    vec3 cell = floor(d * 300.0);
     float s = hash(cell);
-    float star = step(0.9965, s) * smoothstep(0.0, 0.25, h);
-    star *= 0.6 + 0.4 * sin(uTime * (1.0 + s * 3.0) + s * 50.0);
-    col += vec3(star) * uNight * 1.4;
-    // moon glow
+    float star = step(0.9968, s) * smoothstep(0.02, 0.25, h) * (0.55 + 0.45 * sin(uTime * (1.0 + s * 3.0) + s * 50.0));
+    col += vec3(star) * 1.6;
     float md = max(dot(d, uMoon), 0.0);
-    col += vec3(0.5, 0.6, 0.9) * pow(md, 30.0) * 0.25 * uNight;
-    gl_FragColor = vec4(col, 1.0);
+    col += vec3(0.45, 0.55, 0.85) * (pow(md, 40.0) * 0.35 + pow(md, 6.0) * 0.06);
+    gl_FragColor = vec4(col, uNight);
     #include <colorspace_fragment>
   }
 `
 
 export const MOON_DIR = new THREE.Vector3(-0.45, 0.55, -0.7).normalize()
 
+function configureSky(sky: Sky) {
+  const u = sky.material.uniforms
+  u.turbidity.value = 2.2
+  u.rayleigh.value = 1.8
+  u.mieCoefficient.value = 0.004
+  u.mieDirectionalG.value = 0.82
+  sky.scale.setScalar(1000)
+  return sky
+}
+
+/**
+ * Physical sky (atmospheric scattering) with a day/night cycle. The same sky is rendered into a
+ * PMREM environment map whenever the sun moves, so all PBR materials are lit and reflect the
+ * current sky. The sun's shadow follows the player to stay crisp.
+ */
 export function DayNightEnvironment() {
   const timeMode = useStore((s) => s.timeMode)
+  const quality = useStore((s) => s.quality)
+  const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   const sun = useRef<THREE.DirectionalLight>(null)
   const hemi = useRef<THREE.HemisphereLight>(null)
   const moonMat = useRef<THREE.MeshBasicMaterial>(null)
   const hourRef = useRef(targetHour(timeMode))
-  const fog = useMemo(() => new THREE.Fog('#c4dcf0', 40, 170), [])
+  const fog = useMemo(() => new THREE.FogExp2('#c4dcf0', 0.0075), [])
   scene.fog = fog
+
+  const sky = useMemo(() => configureSky(new Sky()), [])
+  const env = useMemo(() => {
+    const envSky = configureSky(new Sky())
+    const envScene = new THREE.Scene()
+    envScene.add(envSky)
+    return { envSky, envScene, pmrem: new THREE.PMREMGenerator(gl), rt: null as THREE.WebGLRenderTarget | null, last: new THREE.Vector3(9, 9, 9), lastTime: -1 }
+  }, [gl])
+  useEffect(
+    () => () => {
+      env.rt?.dispose()
+      env.pmrem.dispose()
+    },
+    [env],
+  )
 
   const uniforms = useMemo(
     () => ({
       uZenith: { value: new THREE.Color() },
       uHorizon: { value: new THREE.Color() },
-      uSunColor: { value: new THREE.Color() },
-      uSun: { value: new THREE.Vector3() },
       uMoon: { value: MOON_DIR.clone() },
       uNight: { value: 0 },
-      uSunUp: { value: 1 },
       uTime: { value: 0 },
     }),
     [],
   )
   const sunColor = useMemo(() => new THREE.Color(), [])
+  const sunTarget = useMemo(() => new THREE.Object3D(), [])
+  const skySun = useMemo(() => new THREE.Vector3(), [])
 
   useFrame((_, dt) => {
     // ease the current hour toward the target hour (shortest way around the 24h clock)
@@ -113,55 +141,81 @@ export function DayNightEnvironment() {
     const h = hourRef.current
     updateWorld(h)
 
+    // physical sky follows the sun; keep it a little below the horizon at night
+    skySun.copy(world.sunDir)
+    sky.material.uniforms.sunPosition.value.copy(skySun)
+    env.envSky.material.uniforms.sunPosition.value.copy(skySun)
+
+    // re-light the scene from the sky when the sun has moved noticeably (at most twice a second)
+    const nowS = performance.now() / 1000
+    if (env.last.distanceToSquared(skySun) > 0.0004 && nowS - env.lastTime > 0.5) {
+      env.last.copy(skySun)
+      env.lastTime = nowS
+      const rt = env.pmrem.fromScene(env.envScene, 0, 0.1, 2000)
+      env.rt?.dispose()
+      env.rt = rt
+      scene.environment = rt.texture
+    }
+    scene.environmentIntensity = THREE.MathUtils.lerp(0.32, 0.12, world.night)
+
     sample(h, 1, uniforms.uZenith.value)
     sample(h, 2, uniforms.uHorizon.value)
     sample(h, 3, sunColor)
-    uniforms.uSunColor.value.copy(sunColor)
-    uniforms.uSun.value.copy(world.sunDir)
     uniforms.uNight.value = world.night
-    uniforms.uSunUp.value = THREE.MathUtils.smoothstep(world.sunDir.y, -0.08, 0.05)
     uniforms.uTime.value += dt
-    fog.color.copy(uniforms.uHorizon.value)
+    // haze colour: the horizon by day, deep blue at night
+    fog.color.copy(uniforms.uHorizon.value).lerp(tmpA.set('#b8c8d8'), (1 - world.night) * (1 - world.golden) * 0.5)
+    fog.density = THREE.MathUtils.lerp(0.0032, 0.008, world.night)
 
     const intensity = sampleIntensity(h)
-    if (sun.current) {
+    const s = sun.current
+    if (s) {
       const night = world.night > 0.5
       const dir = night ? MOON_DIR : world.sunDir
-      sun.current.position.copy(dir).multiplyScalar(60)
-      sun.current.color.copy(night ? tmpA.set('#9fb4ff') : sunColor)
-      sun.current.intensity = night ? 0.55 * world.night : intensity
+      // centre the shadow camera on the player so shadows stay sharp
+      sunTarget.position.copy(player.pos)
+      s.position.copy(player.pos).addScaledVector(dir, 60)
+      s.color.copy(night ? tmpA.set('#9fb4ff') : sunColor)
+      s.intensity = night ? 0.5 * world.night : intensity * 0.7
     }
     if (hemi.current) {
-      hemi.current.color.copy(uniforms.uZenith.value).lerp(tmpA.set('#ffffff'), 0.35)
-      hemi.current.groundColor.set('#4a4030').lerp(tmpA.set('#0a0c14'), world.night)
-      hemi.current.intensity = 0.35 + (1 - world.night) * 0.85
+      hemi.current.color.set('#bcd2ff')
+      hemi.current.groundColor.set('#2a2418')
+      hemi.current.intensity = 0.15 + world.night * 0.35
     }
     if (moonMat.current) moonMat.current.opacity = world.night
   })
 
+  const shadowSize = QUALITY[quality].shadowMap
   return (
     <>
+      <primitive object={sky} />
       <mesh scale={300} frustumCulled={false} renderOrder={-1}>
         <sphereGeometry args={[1, 32, 16]} />
-        <shaderMaterial vertexShader={skyVert} fragmentShader={skyFrag} uniforms={uniforms} side={THREE.BackSide} depthWrite={false} fog={false} />
+        <shaderMaterial vertexShader={nightVert} fragmentShader={nightFrag} uniforms={uniforms} side={THREE.BackSide} depthWrite={false} transparent fog={false} />
       </mesh>
       <mesh position={MOON_DIR.clone().multiplyScalar(250)}>
-        <sphereGeometry args={[7, 24, 16]} />
-        <meshBasicMaterial ref={moonMat} color={[2.2, 2.2, 2]} toneMapped={false} transparent fog={false} />
+        <sphereGeometry args={[6, 24, 16]} />
+        <meshBasicMaterial ref={moonMat} color={[3, 3, 2.8]} toneMapped={false} transparent fog={false} />
       </mesh>
-      <hemisphereLight ref={hemi} args={['#cfe2f2', '#4a4030', 0.9]} />
+      <hemisphereLight ref={hemi} args={['#bcd2ff', '#2a2418', 0.2]} />
       <directionalLight
+        key={shadowSize}
         ref={sun}
+        target={sunTarget}
         castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-32}
-        shadow-camera-right={32}
-        shadow-camera-top={32}
-        shadow-camera-bottom={-32}
-        shadow-camera-far={150}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.03}
+        shadow-mapSize={[shadowSize, shadowSize]}
+        shadow-camera-left={-24}
+        shadow-camera-right={24}
+        shadow-camera-top={24}
+        shadow-camera-bottom={-24}
+        shadow-camera-near={1}
+        shadow-camera-far={140}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.04}
+        shadow-radius={3}
       />
+      <primitive object={sunTarget} />
     </>
   )
 }
