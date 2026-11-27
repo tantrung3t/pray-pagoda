@@ -5,6 +5,8 @@ import { Intro } from './ui/Intro'
 import { Hud } from './ui/Hud'
 import { IncensePanel } from './ui/IncensePanel'
 import { SutraPanel } from './ui/SutraPanel'
+import { LanternPanel } from './ui/LanternPanel'
+import { WishPanel } from './ui/WishPanel'
 import { useStore } from './store'
 
 export default function App() {
@@ -26,6 +28,8 @@ export default function App() {
       {entered && <Hud />}
       {panel === 'incense' && <IncensePanel />}
       {panel === 'sutra' && <SutraPanel />}
+      {panel === 'lantern' && <LanternPanel />}
+      {panel === 'wish' && <WishPanel />}
     </>
   )
 }

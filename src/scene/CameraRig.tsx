@@ -31,6 +31,17 @@ export function CameraRig() {
     goal.current = { target: t, cam: t.clone().add(offset) }
   }, [walkTo, camera])
 
+  // dev-only hook so automated screenshots can place the camera
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    ;(window as unknown as Record<string, unknown>).__look = (cam: number[], target: number[]) => {
+      goal.current = null
+      camera.position.set(cam[0], cam[1], cam[2])
+      controls.current?.target.set(target[0], target[1], target[2])
+      controls.current?.update()
+    }
+  }, [camera])
+
   useEffect(() => {
     const c = controls.current
     if (!c) return

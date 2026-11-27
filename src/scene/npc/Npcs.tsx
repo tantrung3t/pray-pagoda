@@ -1,0 +1,443 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
+import * as THREE from 'three'
+import { Monk, newRig, type MonkRig } from './Monk'
+import { SpeechBubble } from '../SpeechBubble'
+import { BANYAN } from '../Nature'
+import { M } from '../materials'
+
+const NOVICE_SCALE = 0.68
+
+/* ------------------------------------------------------------------ */
+/* Fallen banyan leaves: shared state so the sweeper can push them.    */
+/* ------------------------------------------------------------------ */
+
+const LEAF_COUNT = 150
+const leaves = Array.from({ length: LEAF_COUNT }, () => ({
+  x: 0,
+  z: 0,
+  rot: Math.random() * Math.PI * 2,
+  fallStart: -1, // seconds; >= 0 while the leaf is falling from the canopy
+  fromX: 0,
+  fromZ: 0,
+  toX: 0,
+  toZ: 0,
+}))
+
+function scatterLeaf(l: (typeof leaves)[number]) {
+  // land under the canopy or drift a little into the courtyard
+  const a = Math.random() * Math.PI * 2
+  const d = Math.sqrt(Math.random()) * 5.5
+  l.x = BANYAN.x + Math.cos(a) * d + Math.random() * 2.5
+  l.z = BANYAN.z + Math.sin(a) * d * 0.9 - 1.5
+}
+leaves.forEach(scatterLeaf)
+
+const leafGeom = (() => {
+  const s = new THREE.Shape()
+  s.moveTo(0, -0.09)
+  s.bezierCurveTo(0.09, -0.07, 0.08, 0.05, 0, 0.11)
+  s.bezierCurveTo(-0.08, 0.05, -0.09, -0.07, 0, -0.09)
+  const g = new THREE.ShapeGeometry(s, 6)
+  g.rotateX(-Math.PI / 2)
+  return g
+})()
+
+function Leaves() {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const o = useMemo(() => new THREE.Object3D(), [])
+  const nextFall = useRef(2)
+  useLayoutEffect(() => {
+    const palette = ['#c99a2e', '#a86f24', '#7f5a26', '#b5a03a', '#6e7f2c']
+    const c = new THREE.Color()
+    for (let i = 0; i < LEAF_COUNT; i++) ref.current!.setColorAt(i, c.set(palette[i % palette.length]))
+    ref.current!.instanceColor!.needsUpdate = true
+  }, [])
+  useFrame(({ clock }) => {
+    const m = ref.current
+    if (!m) return
+    const t = clock.elapsedTime
+    // every few seconds a leaf drops from the canopy
+    if (t > nextFall.current) {
+      nextFall.current = t + 1.5 + Math.random() * 2.5
+      const l = leaves[Math.floor(Math.random() * LEAF_COUNT)]
+      if (l.fallStart < 0) {
+        const a = Math.random() * Math.PI * 2
+        const d = Math.random() * 4.5
+        l.fromX = BANYAN.x + Math.cos(a) * d
+        l.fromZ = BANYAN.z + Math.sin(a) * d
+        const prev = { x: l.x, z: l.z }
+        scatterLeaf(l)
+        l.toX = l.x
+        l.toZ = l.z
+        l.x = prev.x
+        l.z = prev.z
+        l.fallStart = t
+      }
+    }
+    for (let i = 0; i < LEAF_COUNT; i++) {
+      const l = leaves[i]
+      let y = 0.03 + (i % 7) * 0.002
+      let x = l.x
+      let z = l.z
+      let tiltX = 0
+      if (l.fallStart >= 0) {
+        const k = (t - l.fallStart) / 6
+        if (k >= 1) {
+          l.fallStart = -1
+          l.x = l.toX
+          l.z = l.toZ
+          x = l.x
+          z = l.z
+        } else {
+          // flutter down in a swaying spiral
+          x = l.fromX + (l.toX - l.fromX) * k + Math.sin(k * 14) * 0.35
+          z = l.fromZ + (l.toZ - l.fromZ) * k + Math.cos(k * 11) * 0.25
+          y = 5 * (1 - k) + y
+          tiltX = Math.sin(k * 20) * 0.9
+        }
+      }
+      o.position.set(x, y, z)
+      o.rotation.set(tiltX, l.rot + (l.fallStart >= 0 ? t * 2 : 0), 0)
+      o.updateMatrix()
+      m.setMatrixAt(i, o.matrix)
+    }
+    m.instanceMatrix.needsUpdate = true
+  })
+  return (
+    <instancedMesh ref={ref} args={[leafGeom, undefined, LEAF_COUNT]} receiveShadow frustumCulled={false}>
+      <meshStandardMaterial roughness={0.9} side={THREE.DoubleSide} />
+    </instancedMesh>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+function useTalk(lines: string[]) {
+  const [text, setText] = useState<string | null>(null)
+  const until = useRef(0)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const talk = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation()
+    const line = lines[Math.floor(Math.random() * lines.length)]
+    setText(line)
+    until.current = performance.now() + 6000
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setText(null), 6000)
+  }
+  const isTalking = () => performance.now() < until.current
+  const hover = {
+    onPointerOver: () => (document.body.style.cursor = 'pointer'),
+    onPointerOut: () => (document.body.style.cursor = ''),
+  }
+  return { text, talk, isTalking, close: () => setText(null), hover }
+}
+
+const turnTowards = (current: number, target: number, k: number) => {
+  let d = target - current
+  while (d > Math.PI) d -= Math.PI * 2
+  while (d < -Math.PI) d += Math.PI * 2
+  return current + d * k
+}
+
+function animateWalk(rig: MonkRig, phase: number, amount: number) {
+  const s = Math.sin(phase)
+  if (rig.footL) rig.footL.position.z = 0.12 + s * 0.13 * amount
+  if (rig.footR) rig.footR.position.z = 0.12 - s * 0.13 * amount
+  if (rig.body) rig.body.position.y = Math.abs(Math.cos(phase)) * 0.025 * amount
+}
+
+const tmpV = new THREE.Vector3()
+
+/* ------------------------------------------------------------------ */
+/* Novice sweeping banyan leaves with a bamboo broom                   */
+/* ------------------------------------------------------------------ */
+
+function sweepRoute() {
+  const pts: [number, number][] = []
+  let dir = 1
+  for (let z = 5.6; z <= 9.6; z += 1) {
+    pts.push(dir > 0 ? [-7.2, z] : [-2.4, z], dir > 0 ? [-2.4, z] : [-7.2, z])
+    dir = -dir
+  }
+  return pts.concat([...pts].reverse())
+}
+
+function Sweeper() {
+  const root = useRef<THREE.Group>(null)
+  const broom = useRef<THREE.Group>(null)
+  const head = useRef<THREE.Object3D>(null)
+  const rig = useMemo(newRig, [])
+  const route = useMemo(sweepRoute, [])
+  const st = useRef({ i: 0, x: route[0][0], z: route[0][1], yaw: Math.PI / 2, phase: 0, prev: new THREE.Vector3(), has: false })
+  const { text, talk, isTalking, close, hover } = useTalk([
+    'A Di Đà Phật! Con chào thí chủ.',
+    'Lá rụng về cội. Quét lá cũng là quét lòng mình đó ạ.',
+    'Quét xong lá lại rơi… nên con cứ quét thôi.',
+    'Thí chủ ghé gốc đa ngồi nghỉ cho mát nha.',
+  ])
+
+  useFrame(({ camera, clock }, dt) => {
+    const s = st.current
+    const g = root.current
+    if (!g) return
+    const t = clock.elapsedTime
+    const talking = isTalking()
+    if (talking) {
+      tmpV.copy(camera.position)
+      s.yaw = turnTowards(s.yaw, Math.atan2(tmpV.x - s.x, tmpV.z - s.z), Math.min(1, dt * 4))
+    } else {
+      const [tx, tz] = route[s.i]
+      const dx = tx - s.x
+      const dz = tz - s.z
+      const d = Math.hypot(dx, dz)
+      if (d < 0.05) s.i = (s.i + 1) % route.length
+      else {
+        const v = Math.min(d, 0.28 * dt)
+        s.x += (dx / d) * v
+        s.z += (dz / d) * v
+        s.yaw = turnTowards(s.yaw, Math.atan2(dx, dz), Math.min(1, dt * 3))
+        s.phase += dt * 5
+      }
+    }
+    g.position.set(s.x, 0, s.z)
+    g.rotation.y = s.yaw
+    animateWalk(rig, s.phase, talking ? 0 : 1)
+
+    // broom: a pulling stroke on the ground, then lifted back
+    const cyc = (t * 0.55) % 1
+    const stroke = cyc < 0.6
+    const k = stroke ? cyc / 0.6 : 1 - (cyc - 0.6) / 0.4
+    const swing = talking ? 0 : 0.75 - k * 1.5
+    if (broom.current) {
+      broom.current.rotation.y = swing
+      broom.current.position.y = stroke || talking ? 0 : 0.08
+    }
+    if (rig.armL) rig.armL.rotation.set(-0.95, swing * 0.5, 0.25)
+    if (rig.armR) rig.armR.rotation.set(-0.75, swing * 0.5, -0.2)
+    if (rig.body) rig.body.rotation.y = swing * 0.2
+
+    // push leaves touched by the broom head during the stroke
+    if (head.current) {
+      head.current.getWorldPosition(tmpV)
+      if (s.has && stroke && !talking) {
+        const vx = (tmpV.x - s.prev.x) / Math.max(dt, 1e-3)
+        const vz = (tmpV.z - s.prev.z) / Math.max(dt, 1e-3)
+        for (const l of leaves) {
+          if (l.fallStart >= 0) continue
+          const dx = l.x - tmpV.x
+          const dz = l.z - tmpV.z
+          if (dx * dx + dz * dz < 0.2) {
+            l.x += vx * dt * 0.9
+            l.z += vz * dt * 0.9
+            l.rot += dt * 3
+          }
+        }
+      }
+      s.prev.copy(tmpV)
+      s.has = true
+    }
+  })
+
+  return (
+    <group ref={root} scale={NOVICE_SCALE} onClick={talk} {...hover}>
+      <Monk kind="novice" rig={rig}>
+        {/* bamboo broom held in both hands, pivoting at the hands */}
+        <group ref={broom} position={[0, 0, 0]}>
+          <group position={[0.05, 0.85, 0.3]} rotation={[-0.75, 0, 0]}>
+            <mesh position={[0, -0.58, 0]} material={M.wood}>
+              <cylinderGeometry args={[0.018, 0.022, 1.16, 6]} />
+            </mesh>
+            <group position={[0, -1.16, 0]} rotation={[0.75, 0, 0]}>
+              <mesh position={[0, 0.12, 0.02]} scale={[1.5, 1, 0.25]}>
+                <coneGeometry args={[0.22, 0.35, 10, 1, true]} />
+                <meshStandardMaterial color="#b89a55" roughness={1} side={THREE.DoubleSide} />
+              </mesh>
+              <object3D ref={head} position={[0, 0, 0.05]} />
+            </group>
+          </group>
+        </group>
+      </Monk>
+      <SpeechBubble text={text} position={[0, 2.25, 0]} onClose={close} />
+    </group>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Abbot walking slowly around the courtyard                           */
+/* ------------------------------------------------------------------ */
+
+interface Stop {
+  x: number
+  z: number
+  /** seconds to pause here, and where to face (yaw) while pausing */
+  pause?: number
+  face?: number
+  bow?: boolean
+}
+
+const ABBOT_ROUTE: Stop[] = [
+  { x: 0, z: -3.6, pause: 6, face: Math.PI, bow: true }, // before the main hall
+  { x: 5.2, z: -3.2 },
+  { x: 5.6, z: 4 },
+  { x: 6.2, z: 10.6, pause: 5, face: Math.atan2(8.6 - 6.2, 12.8 - 10.6) }, // by the wish tree
+  { x: 1.2, z: 13.4, pause: 4, face: 0 }, // looking towards the gate
+  { x: -1.4, z: 8 },
+  { x: -1.6, z: 1.2 },
+  { x: -1.6, z: -3.2 }, // walk around the incense burner
+]
+
+function Abbot() {
+  const root = useRef<THREE.Group>(null)
+  const rig = useMemo(newRig, [])
+  const st = useRef({ i: 1, x: ABBOT_ROUTE[0].x, z: ABBOT_ROUTE[0].z, yaw: 0, phase: 0, pauseUntil: 0, pausedAt: 0 })
+  const { text, talk, isTalking, close, hover } = useTalk([
+    'A Di Đà Phật. Chúc thí chủ một ngày an lạc.',
+    'Tâm an thì cảnh an.',
+    'Mỗi bước chân đều có thể là một bước chân thiền.',
+    'Buông được thì nhẹ, thí chủ ạ.',
+    'Hít vào thật sâu… thở ra thật chậm… mọi chuyện rồi sẽ qua.',
+  ])
+
+  useFrame(({ camera, clock }, dt) => {
+    const s = st.current
+    const g = root.current
+    if (!g) return
+    const t = clock.elapsedTime
+    const talking = isTalking()
+    let walking = false
+    let joined = false
+    let bowAmount = 0
+    if (talking) {
+      s.yaw = turnTowards(s.yaw, Math.atan2(camera.position.x - s.x, camera.position.z - s.z), Math.min(1, dt * 4))
+      joined = true
+    } else if (t < s.pauseUntil) {
+      const stop = ABBOT_ROUTE[(s.i + ABBOT_ROUTE.length - 1) % ABBOT_ROUTE.length]
+      if (stop.face !== undefined) s.yaw = turnTowards(s.yaw, stop.face, Math.min(1, dt * 2.5))
+      joined = true
+      if (stop.bow) {
+        const k = (t - s.pausedAt) / (s.pauseUntil - s.pausedAt)
+        bowAmount = Math.sin(Math.min(1, Math.max(0, (k - 0.25) / 0.5)) * Math.PI)
+      }
+    } else {
+      const stop = ABBOT_ROUTE[s.i]
+      const dx = stop.x - s.x
+      const dz = stop.z - s.z
+      const d = Math.hypot(dx, dz)
+      if (d < 0.05) {
+        if (stop.pause) {
+          s.pausedAt = t
+          s.pauseUntil = t + stop.pause
+        }
+        s.i = (s.i + 1) % ABBOT_ROUTE.length
+      } else {
+        const v = Math.min(d, 0.5 * dt)
+        s.x += (dx / d) * v
+        s.z += (dz / d) * v
+        s.yaw = turnTowards(s.yaw, Math.atan2(dx, dz), Math.min(1, dt * 2.5))
+        s.phase += dt * 4.2
+        walking = true
+      }
+    }
+    g.position.set(s.x, 0, s.z)
+    g.rotation.y = s.yaw
+    animateWalk(rig, s.phase, walking ? 1 : 0)
+    if (rig.body) rig.body.rotation.x = bowAmount * 0.35
+    // palms joined at the chest when pausing; gentle swing when walking
+    const swing = walking ? Math.sin(s.phase) * 0.22 : 0
+    if (rig.armL) rig.armL.rotation.set(joined ? -1.25 : swing, 0, joined ? 0.65 : 0.05)
+    if (rig.armR) rig.armR.rotation.set(joined ? -1.25 : -swing, 0, joined ? -0.65 : -0.05)
+  })
+
+  return (
+    <group ref={root} onClick={talk} {...hover}>
+      <Monk kind="abbot" rig={rig} />
+      <SpeechBubble text={text} position={[0, 2.15, 0]} onClose={close} />
+    </group>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Novice sitting under the banyan, reading a sutra book               */
+/* ------------------------------------------------------------------ */
+
+export const READER_POS: [number, number, number] = [BANYAN.x + 1.45, 0, BANYAN.z - 0.75]
+
+function Reader() {
+  const rig = useMemo(newRig, [])
+  const page = useRef<THREE.Group>(null)
+  const nextFlip = useRef(6)
+  const { text, talk, isTalking, close, hover } = useTalk([
+    'Con đang học kinh, thí chủ ạ.',
+    '“Sắc tức thị không, không tức thị sắc”… câu này khó hiểu quá!',
+    'Dưới gốc đa mát lắm, thí chủ ngồi nghỉ chút nhé.',
+    'Sư phụ dặn: đọc chậm mà hiểu, hơn đọc nhanh mà quên.',
+  ])
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    const talking = isTalking()
+    if (rig.head) {
+      // reads with a slight nod, now and then looks up at the courtyard
+      const lookUp = talking || Math.sin(t * 0.13) > 0.85
+      rig.head.rotation.x = THREE.MathUtils.lerp(rig.head.rotation.x, lookUp ? -0.05 : 0.38 + Math.sin(t * 1.3) * 0.04, 0.05)
+      rig.head.rotation.y = THREE.MathUtils.lerp(rig.head.rotation.y, lookUp ? 0.35 : 0, 0.04)
+    }
+    if (rig.body) rig.body.rotation.x = Math.sin(t * 0.9) * 0.015
+    if (rig.armL) rig.armL.rotation.set(-1.05, 0, 0.45)
+    if (rig.armR) rig.armR.rotation.set(-1.05, 0, -0.45)
+    // turn a page every few seconds
+    if (page.current) {
+      if (t > nextFlip.current + 0.8) nextFlip.current = t + 6 + Math.random() * 6
+      const k = THREE.MathUtils.clamp((t - nextFlip.current) / 0.8, 0, 1)
+      page.current.rotation.z = -0.2 - k * (Math.PI - 0.4)
+      page.current.visible = k > 0 && k < 1
+    }
+  })
+  return (
+    <group position={READER_POS} rotation={[0, Math.PI / 2 - 0.25, 0]} scale={NOVICE_SCALE} onClick={talk} {...hover}>
+      <Monk kind="novice" sitting rig={rig}>
+        {/* open book on the lap */}
+        <group position={[0, 0.5, 0.36]} rotation={[-0.7, 0, 0]}>
+          {[-1, 1].map((s) => (
+            <group key={s} rotation={[0, 0, s * 0.2]}>
+              <mesh position={[s * 0.1, 0, 0]}>
+                <boxGeometry args={[0.2, 0.012, 0.26]} />
+                <meshStandardMaterial color="#f3ead2" roughness={0.9} />
+              </mesh>
+              <mesh position={[s * 0.1, -0.01, 0]}>
+                <boxGeometry args={[0.21, 0.008, 0.27]} />
+                <meshStandardMaterial color="#7a2a1c" />
+              </mesh>
+            </group>
+          ))}
+          <group ref={page}>
+            <mesh position={[0.1, 0.012, 0]}>
+              <boxGeometry args={[0.2, 0.004, 0.25]} />
+              <meshStandardMaterial color="#fbf4e2" side={THREE.DoubleSide} />
+            </mesh>
+          </group>
+        </group>
+      </Monk>
+      {/* straw mat */}
+      <mesh position={[0, 0.012, 0.05]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[1.1, 0.9]} />
+        <meshStandardMaterial color="#b8a06a" roughness={1} />
+      </mesh>
+      <SpeechBubble text={text} position={[0, 1.75, 0]} onClose={close} />
+    </group>
+  )
+}
+
+export function Npcs() {
+  return (
+    <>
+      <Leaves />
+      <Sweeper />
+      <Abbot />
+      <Reader />
+    </>
+  )
+}

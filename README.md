@@ -25,10 +25,13 @@ Open http://localhost:5173. Production build: `npm run build` (output in `dist/`
 - **Navigation**: drag to orbit, scroll/pinch to zoom, click the ground to walk there; hotspot buttons fly the camera to each area.
 - **Incense**: light 1, 3 or 5 sticks with an intention and a sample prayer using today's lunar date. Sticks **burn down in real time (20 minutes)** with smoke and persist across reloads (localStorage).
 - **Bell**: the wooden striker swings into the bell, the bell sways and rings.
+- **Flower lanterns**: a river flows past the front of the pagoda; release a lotus lantern with a wish from the wooden landing and watch it drift downstream (it glows at night). Click a lantern to read its wish.
+- **Wish tree**: write a wish on a red cloth ribbon and toss it onto a branch; it sways in the breeze and can be clicked to read again.
+- **Monks (NPCs)**: a novice sweeping fallen banyan leaves with a bamboo broom (the leaves really get pushed around and keep falling), the abbot walking the courtyard with prayer beads and bowing before the main hall, and a novice reading a sutra under the old banyan tree. Click any of them for a short word.
 - **Sutra chanting**: Heart Sutra (Sino-Vietnamese transliteration), words highlight in time with the wooden fish, adjustable tempo.
 - **Day/night cycle**: follows the real clock or a chosen preset (dawn, day, dusk, night). Stars, moon, glowing lanterns and fireflies at night; lotus flowers open in the morning and close in the evening.
 - **Lunar calendar**: lunar date, sexagenary year, full moon / new moon and festivals (Buddha's Birthday, Vu Lan...).
-- **Audio**: bell, wooden fish, wind, birds by day and crickets by night, all synthesized with Web Audio (no audio files).
+- **Audio**: bell, wooden fish, wind, birds by day, crickets by night, flowing water near the pond and river, and generative meditation music (zither, bamboo flute, singing bowls), all synthesized with Web Audio (no audio files).
 
 ## Project structure
 
@@ -42,6 +45,8 @@ src/
     audio.ts           synthesized sounds (Web Audio)
     hotspots.ts        points of interest and camera positions
     sutras.ts          sutra texts
+    music.ts           generative meditation music
+    river.ts           river shape and lantern drift path
   scene/
     Experience.tsx     scene composition
     roof.ts, Roof.tsx  curved roof geometry
@@ -51,6 +56,10 @@ src/
     Smoke.tsx          incense smoke shader
     LotusPond.tsx      water shader, lotus, lily pads, koi, bridge
     BellTower.tsx      bell tower
+    River.tsx          river, landing stage, flower lanterns, water sound
+    WishTree.tsx       wish tree and red cloth ribbons
+    npc/               monk model and NPC behaviours (sweeper, abbot, reader, leaves)
+    WaterMaterial.tsx  shared water shader
     Nature.tsx         trees, bamboo, mountains, fireflies, rocks
     Environment.tsx    sky, lighting and fog across the day
     CameraRig.tsx      orbit camera + fly-to

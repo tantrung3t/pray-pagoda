@@ -174,3 +174,69 @@ export function Rocks({ items }: { items: [number, number, number][] }) {
     </instancedMesh>
   )
 }
+
+export const BANYAN = new THREE.Vector3(-10.5, 0, 11.8)
+
+/** Old banyan tree (cay da): thick buttressed trunk, spreading canopy and hanging aerial roots. */
+export function Banyan() {
+  const r = useMemo(() => rng(777), [])
+  const parts = useMemo(() => {
+    const blobs = Array.from({ length: 11 }, (_, i) => {
+      const a = (i / 11) * Math.PI * 2 + r() * 0.4
+      const d = i === 0 ? 0 : 1.6 + r() * 2.6
+      return { p: [Math.cos(a) * d, 5.4 + r() * 1.4 - d * 0.15, Math.sin(a) * d] as [number, number, number], s: [1.9 + r(), 1.1 + r() * 0.4, 1.9 + r()] as [number, number, number] }
+    })
+    const roots = Array.from({ length: 34 }, () => {
+      const a = r() * Math.PI * 2
+      const d = 1.2 + r() * 3.4
+      const len = 1.2 + r() * 2.8
+      return { x: Math.cos(a) * d, z: Math.sin(a) * d, top: 4.6 - d * 0.2, len }
+    })
+    const branches = Array.from({ length: 5 }, (_, i) => {
+      const a = (i / 5) * Math.PI * 2 + 0.3
+      return { a, tilt: 1.05 + r() * 0.2, len: 3 + r() }
+    })
+    return { blobs, roots, branches }
+  }, [r])
+  return (
+    <group position={BANYAN}>
+      {/* main trunk and buttress roots */}
+      <mesh position={[0, 2.2, 0]} material={M.trunk} castShadow receiveShadow>
+        <cylinderGeometry args={[0.65, 1.05, 4.4, 9]} />
+      </mesh>
+      {Array.from({ length: 6 }, (_, i) => {
+        const a = (i / 6) * Math.PI * 2
+        return (
+          <group key={i} position={[Math.cos(a) * 1.0, 0, Math.sin(a) * 1.0]} rotation={[0, -a, 0]}>
+            <mesh position={[0, 0.45, 0]} rotation={[0, 0, 0.55]} scale={[1, 1, 0.45]} material={M.trunk} castShadow>
+              <coneGeometry args={[0.45, 1.4, 6]} />
+            </mesh>
+          </group>
+        )
+      })}
+      {/* secondary trunks grown from old aerial roots */}
+      {[[1.4, 0.8, 0.12], [-1.1, 1.3, -0.1], [0.3, -1.6, 0.08]].map(([x, z, lean], i) => (
+        <mesh key={i} position={[x, 2.1, z]} rotation={[lean, 0, -lean]} material={M.trunk} castShadow>
+          <cylinderGeometry args={[0.18, 0.3, 4.2, 7]} />
+        </mesh>
+      ))}
+      {parts.branches.map((b, i) => (
+        <group key={i} position={[0, 4, 0]} rotation={[0, -b.a, 0]}>
+          <mesh position={[b.len / 2, 0.5, 0]} rotation={[0, 0, -b.tilt]} material={M.trunk} castShadow>
+            <cylinderGeometry args={[0.14, 0.3, b.len, 6]} />
+          </mesh>
+        </group>
+      ))}
+      {parts.blobs.map((b, i) => (
+        <mesh key={i} position={b.p} scale={b.s} material={i % 3 ? M.leafDark : M.leaf} castShadow receiveShadow>
+          <icosahedronGeometry args={[1, 1]} />
+        </mesh>
+      ))}
+      {parts.roots.map((rt, i) => (
+        <mesh key={i} position={[rt.x, rt.top - rt.len / 2, rt.z]} material={M.trunk}>
+          <cylinderGeometry args={[0.015, 0.025, rt.len, 4]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}

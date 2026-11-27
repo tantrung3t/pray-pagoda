@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { M } from './materials'
 import { POND } from './LotusPond'
+import { riverHolePath } from './River'
+import { DOCK } from '../lib/river'
 import { useStore } from '../store'
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
@@ -19,7 +21,7 @@ export function Ground() {
     shape.closePath()
     const hole = new THREE.Path()
     hole.absellipse(POND.x, -POND.z, POND.rx, POND.rz, 0, Math.PI * 2, false, 0)
-    shape.holes.push(hole)
+    shape.holes.push(hole, riverHolePath())
     const g = new THREE.ShapeGeometry(shape, 48)
     g.rotateX(-Math.PI / 2)
     // UVs in meters so the grass texture tiles evenly
@@ -48,7 +50,7 @@ export function Ground() {
     e.stopPropagation()
     const p = e.point
     const inside = p.z < 17
-    walk([clamp(p.x, -18.5, 18.5), 0, inside ? clamp(p.z, -21, 16) : clamp(p.z, 17.5, 34)])
+    walk([inside ? clamp(p.x, -18.5, 18.5) : clamp(p.x, -40, 40), 0, inside ? clamp(p.z, -21, 16) : clamp(p.z, 17.5, DOCK.z + 1.5)])
   }
 
   return (
@@ -62,8 +64,8 @@ export function Ground() {
         <planeGeometry args={[13, 23]} />
       </mesh>
       {/* approach path outside the gate */}
-      <mesh position={[0, 0.02, 30]} rotation={[-Math.PI / 2, 0, 0]} material={path} receiveShadow onClick={onClick}>
-        <planeGeometry args={[3.6, 26]} />
+      <mesh position={[0, 0.02, (17 + DOCK.z - 2.8) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={path} receiveShadow onClick={onClick}>
+        <planeGeometry args={[3.6, DOCK.z - 2.8 - 17]} />
       </mesh>
       {/* paths to the pond and the bell tower */}
       <mesh position={[7.0, 0.015, 3]} rotation={[-Math.PI / 2, 0, 0]} material={path} receiveShadow onClick={onClick}>

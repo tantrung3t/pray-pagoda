@@ -1,0 +1,60 @@
+import { useState } from 'react'
+import { useStore, type LanternColor } from '../store'
+import { softChime } from '../lib/audio'
+
+const COLORS: { key: LanternColor; label: string; swatch: string }[] = [
+  { key: 'pink', label: 'Hồng', swatch: '#f48fb1' },
+  { key: 'yellow', label: 'Vàng', swatch: '#ffd54f' },
+  { key: 'red', label: 'Đỏ', swatch: '#e53935' },
+  { key: 'white', label: 'Trắng', swatch: '#fff3e0' },
+]
+
+export function LanternPanel() {
+  const close = () => useStore.getState().setPanel(null)
+  const release = useStore((s) => s.releaseLantern)
+  const goTo = useStore((s) => s.goTo)
+  const toast = useStore((s) => s.showToast)
+  const [color, setColor] = useState<LanternColor>('pink')
+  const [wish, setWish] = useState('')
+
+  const onRelease = () => {
+    goTo('river')
+    close()
+    // let the camera arrive at the landing before the lantern touches the water
+    setTimeout(() => {
+      release(color, wish.trim())
+      softChime()
+    }, 1800)
+    toast('Hoa đăng của bạn sẽ trôi theo dòng sông. Bấm vào hoa đăng để xem lại lời nguyện.')
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={close}>
+      <div className="modal" role="dialog" aria-label="Thả hoa đăng" onClick={(e) => e.stopPropagation()}>
+        <button className="close" aria-label="Đóng" onClick={close}>
+          ×
+        </button>
+        <h2>🏮 Thả hoa đăng</h2>
+        <p className="lead">Thả một ngọn hoa đăng xuống dòng sông trước chùa, gửi theo lời nguyện cầu bình an hoặc tưởng nhớ người thân.</p>
+
+        <label className="field-label">Màu hoa đăng</label>
+        <div className="pills">
+          {COLORS.map((c) => (
+            <button key={c.key} className={color === c.key ? 'on' : ''} onClick={() => setColor(c.key)}>
+              <span className="swatch" style={{ background: c.swatch }} /> {c.label}
+            </button>
+          ))}
+        </div>
+
+        <label className="field-label" htmlFor="lantern-wish">
+          Lời nguyện (không bắt buộc, chỉ lưu trên máy của bạn)
+        </label>
+        <textarea id="lantern-wish" rows={3} maxLength={160} placeholder="Nguyện cầu cho…" value={wish} onChange={(e) => setWish(e.target.value)} />
+
+        <button className="btn-primary wide" onClick={onRelease}>
+          Thả hoa đăng
+        </button>
+      </div>
+    </div>
+  )
+}

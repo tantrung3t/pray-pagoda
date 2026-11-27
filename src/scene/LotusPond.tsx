@@ -3,79 +3,17 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { M } from './materials'
 import { world } from '../lib/world'
-import { setWaterProximity } from '../lib/audio'
 import { Smoke } from './Smoke'
+import { WaterMaterial } from './WaterMaterial'
 
 export const POND = { x: 13, z: 3, rx: 5.6, rz: 4.4 }
-const WATER_Y = -0.15
-
-const waterVert = /* glsl */ `
-  varying vec3 vWorld;
-  void main() {
-    vec4 w = modelMatrix * vec4(position, 1.0);
-    vWorld = w.xyz;
-    gl_Position = projectionMatrix * viewMatrix * w;
-  }
-`
-const waterFrag = /* glsl */ `
-  uniform float uTime;
-  uniform vec3 uSun;
-  uniform vec3 uSky;
-  uniform vec3 uDeep;
-  uniform vec3 uSunColor;
-  uniform float uNight;
-  varying vec3 vWorld;
-  void main() {
-    vec2 p = vWorld.xz;
-    float t = uTime;
-    // ripples: sum of sine waves
-    vec2 g = vec2(0.0);
-    g += vec2(cos(p.x * 1.7 + t * 0.9), sin(p.y * 1.3 + t * 0.7)) * 0.06;
-    g += vec2(sin(p.x * 3.1 - p.y * 2.3 + t * 1.6), cos(p.x * 2.7 + p.y * 3.4 - t * 1.3)) * 0.035;
-    g += vec2(sin(p.x * 7.0 + t * 2.4), cos(p.y * 6.3 - t * 2.1)) * 0.015;
-    vec3 n = normalize(vec3(g.x, 1.0, g.y));
-    vec3 v = normalize(cameraPosition - vWorld);
-    float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-    vec3 col = mix(uDeep, uSky, 0.25 + fres * 0.75);
-    vec3 h = normalize(uSun + v);
-    float spec = pow(max(dot(n, h), 0.0), 120.0);
-    col += uSunColor * spec * 1.6;
-    gl_FragColor = vec4(col, 0.82 + fres * 0.15);
-    #include <colorspace_fragment>
-  }
-`
+export const WATER_Y = -0.15
 
 function Water() {
-  const mat = useRef<THREE.ShaderMaterial>(null)
-  const uniforms = useMemo(
-    () => ({
-      uTime: { value: 0 },
-      uSun: { value: new THREE.Vector3() },
-      uSky: { value: new THREE.Color('#9cc4d8') },
-      uDeep: { value: new THREE.Color('#1d3b33') },
-      uSunColor: { value: new THREE.Color('#fff4d6') },
-      uNight: { value: 0 },
-    }),
-    [],
-  )
-  const daySky = new THREE.Color('#9cc4d8')
-  const nightSky = new THREE.Color('#1a2a48')
-  const goldSky = new THREE.Color('#e8a06a')
-  useFrame((_, dt) => {
-    const u = mat.current?.uniforms
-    if (!u) return
-    u.uTime.value += dt
-    // reflect moonlight at night
-    if (world.night > 0.5) u.uSun.value.set(-0.4, 0.6, -0.7).normalize()
-    else u.uSun.value.copy(world.sunDir)
-    u.uSky.value.copy(daySky).lerp(goldSky, world.golden * 0.6).lerp(nightSky, world.night)
-    u.uDeep.value.setRGB(0.11 * (1 - world.night * 0.7), 0.23 * (1 - world.night * 0.7), 0.2 * (1 - world.night * 0.6))
-    u.uSunColor.value.setRGB(1, 0.95 - world.golden * 0.3, 0.85 - world.golden * 0.5).multiplyScalar(world.night > 0.5 ? 0.5 : 1)
-  })
   return (
     <mesh position={[POND.x, WATER_Y, POND.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[POND.rx, POND.rz, 1]}>
       <circleGeometry args={[1, 64]} />
-      <shaderMaterial ref={mat} vertexShader={waterVert} fragmentShader={waterFrag} uniforms={uniforms} transparent />
+      <WaterMaterial />
     </mesh>
   )
 }
@@ -161,7 +99,7 @@ function LilyPads() {
   )
 }
 
-const petalGeom = (() => {
+export const petalGeom = (() => {
   const g = new THREE.SphereGeometry(1, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2)
   g.scale(0.07, 0.2, 0.025)
   g.translate(0, 0, 0)
@@ -302,7 +240,7 @@ const fallFrag = /* glsl */ `
   }
 `
 
-/** Small rockery with a waterfall pouring into the pond; also drives the water sound level. */
+/** Small rockery with a waterfall pouring into the pond. */
 function Waterfall() {
   const mat = useRef<THREE.ShaderMaterial>(null)
   const foam = useRef<THREE.Mesh>(null)
@@ -315,20 +253,12 @@ function Waterfall() {
       ] as [number, number, number, number][],
     [],
   )
-  let acc = 0
-  useFrame(({ camera }, dt) => {
+  useFrame((_, dt) => {
     uniforms.uTime.value += dt
     uniforms.uNight.value = world.night
     if (foam.current) {
       const s = 1 + Math.sin(uniforms.uTime.value * 3) * 0.04
       foam.current.scale.set(s, s, 1)
-    }
-    // update the water sound a few times per second, based on camera distance
-    acc += dt
-    if (acc > 0.25) {
-      acc = 0
-      const d = camera.position.distanceTo(FALLS)
-      setWaterProximity(Math.pow(THREE.MathUtils.clamp(1 - (d - 3) / 24, 0, 1), 1.6))
     }
   })
   return (

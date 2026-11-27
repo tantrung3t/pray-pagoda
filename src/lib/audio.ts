@@ -267,3 +267,30 @@ export function setWaterProximity(p: number) {
   if (!waterGain) return
   waterGain.gain.setTargetAtTime(0.012 + 0.16 * p, waterGain.context.currentTime, 0.4)
 }
+
+/** Small, bright chime (wind-bell like) for releasing a lantern or hanging a wish. */
+export function softChime() {
+  const c = ac()
+  const t = c.currentTime
+  const out = c.createGain()
+  out.gain.value = 0.12
+  out.connect(master!)
+  ;[0, 0.12, 0.26].forEach((delay, i) => {
+    const base = [1318.5, 1760, 1568][i]
+    for (const [ratio, amp, decay] of [
+      [1, 1, 2.4],
+      [2.76, 0.3, 1.2],
+      [5.4, 0.1, 0.6],
+    ] as const) {
+      const o = c.createOscillator()
+      o.frequency.value = base * ratio
+      const g = c.createGain()
+      g.gain.setValueAtTime(0, t + delay)
+      g.gain.linearRampToValueAtTime(amp, t + delay + 0.005)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + delay + decay)
+      o.connect(g).connect(out)
+      o.start(t + delay)
+      o.stop(t + delay + decay + 0.05)
+    }
+  })
+}

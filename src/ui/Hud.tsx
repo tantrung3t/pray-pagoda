@@ -119,6 +119,12 @@ export function Hud() {
           >
             <span aria-hidden>📿</span> Tụng kinh
           </button>
+          <button className="action" onClick={() => s.setPanel('lantern')}>
+            <span aria-hidden>🏮</span> Thả hoa đăng
+          </button>
+          <button className="action" onClick={() => s.setPanel('wish')}>
+            <span aria-hidden>🎋</span> Ước nguyện
+          </button>
         </div>
       </footer>
     </div>

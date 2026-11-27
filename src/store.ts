@@ -20,7 +20,27 @@ export interface Offering {
   wish: string
 }
 
-type Panel = null | 'incense' | 'sutra'
+export const LANTERN_LIFE_MS = 4 * 60 * 1000 // a flower lantern drifts out of sight in ~4 minutes
+export const WISH_SLOTS = 36
+
+export type LanternColor = 'pink' | 'yellow' | 'red' | 'white'
+
+export interface FlowerLantern {
+  id: string
+  at: number
+  color: LanternColor
+  wish: string
+}
+
+export interface Wish {
+  id: string
+  at: number
+  slot: number
+  text: string
+  name: string
+}
+
+type Panel = null | 'incense' | 'sutra' | 'lantern' | 'wish'
 
 interface State {
   entered: boolean
@@ -34,6 +54,8 @@ interface State {
   incense: IncenseStick[]
   offerings: Offering[]
   bellNonce: number
+  lanterns: FlowerLantern[]
+  wishes: Wish[]
   toast: string | null
 
   enter: () => void
@@ -46,6 +68,8 @@ interface State {
   lightIncense: (count: number, intention: string, wish: string) => void
   pruneIncense: () => void
   ringBell: () => void
+  releaseLantern: (color: LanternColor, wish: string) => void
+  hangWish: (text: string, name: string) => void
   showToast: (msg: string) => void
 }
 
@@ -65,6 +89,8 @@ export const useStore = create<State>()(
       incense: [],
       offerings: [],
       bellNonce: 0,
+      lanterns: [],
+      wishes: [],
       toast: null,
 
       enter: () => set({ entered: true }),
@@ -95,6 +121,25 @@ export const useStore = create<State>()(
         if (alive.length !== get().incense.length) set({ incense: alive })
       },
       ringBell: () => set((s) => ({ bellNonce: s.bellNonce + 1 })),
+      releaseLantern: (color, wish) => {
+        const now = Date.now()
+        set((s) => ({
+          lanterns: [...s.lanterns.filter((l) => now - l.at < LANTERN_LIFE_MS), { id: String(now), at: now, color, wish }].slice(-30),
+        }))
+      },
+      hangWish: (text, name) => {
+        const now = Date.now()
+        set((s) => {
+          // take a free branch slot, or replace the oldest wish when the tree is full
+          const used = new Set(s.wishes.map((w) => w.slot))
+          let slot = -1
+          const free = Array.from({ length: WISH_SLOTS }, (_, i) => i).filter((i) => !used.has(i))
+          if (free.length) slot = free[Math.floor(Math.random() * free.length)]
+          const kept = slot >= 0 ? s.wishes : s.wishes.slice(1)
+          if (slot < 0) slot = s.wishes[0].slot
+          return { wishes: [...kept, { id: String(now), at: now, slot, text, name }] }
+        })
+      },
       showToast: (toast) => {
         set({ toast })
         clearTimeout(toastTimer)
@@ -103,7 +148,10 @@ export const useStore = create<State>()(
     }),
     {
       name: 'chua-ao',
-      partialize: (s) => ({ sound: s.sound, music: s.music, timeMode: s.timeMode, incense: s.incense, offerings: s.offerings }),
+      partialize: (s) => ({ sound: s.sound, music: s.music, timeMode: s.timeMode, incense: s.incense, offerings: s.offerings, lanterns: s.lanterns, wishes: s.wishes }),
     },
   ),
 )
+
+// dev-only handle for automated checks
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__store = useStore
