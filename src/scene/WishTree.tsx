@@ -6,10 +6,9 @@ import { Plaque } from './Architecture'
 import { SpeechBubble } from './SpeechBubble'
 import { WISH_SLOTS, useStore, type Wish } from '../store'
 import { softChime } from '../lib/audio'
+import { WISH_TREE, WISH_FRONT } from '../lib/layout'
 
-export const WISH_TREE = new THREE.Vector3(8.6, 0, 12.8)
-/** Direction from the tree towards the courtyard (where visitors stand). */
-const FRONT = new THREE.Vector3(-0.7, 0, -0.71).normalize()
+const FRONT = WISH_FRONT
 
 const BRANCHES = 6
 const PER_BRANCH = WISH_SLOTS / BRANCHES
@@ -89,7 +88,7 @@ function Ribbon({ point, seed, wish }: { point: THREE.Vector3; seed: number; wis
     [wish],
   )
   // the flight starts in front of the tree, at chest height of a visitor
-  const start = useMemo(() => FRONT.clone().multiplyScalar(3.4).setY(1.4), [])
+  const start = useMemo(() => (wish?.from ? new THREE.Vector3(...wish.from) : FRONT.clone().multiplyScalar(3.4).setY(1.4)), [wish])
   const apex = useMemo(() => point.clone().lerp(start, 0.4).setY(point.y + 1.3), [point, start])
   const chimed = useRef(!wish || Date.now() - wish.at > FLIGHT * 1000)
   const tmp = useMemo(() => new THREE.Vector3(), [])

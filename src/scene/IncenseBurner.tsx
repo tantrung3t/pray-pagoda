@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { M } from './materials'
 import { Smoke } from './Smoke'
 import { BURN_MS, useStore, type IncenseStick } from '../store'
+import { runAction } from '../lib/activities'
 
 const ASH_Y = 1.36
 const STICK_LEN = 0.62
@@ -85,7 +86,6 @@ function OldStubs() {
 
 export function IncenseBurner({ position }: { position: [number, number, number] }) {
   const incense = useStore((s) => s.incense)
-  const setPanel = useStore((s) => s.setPanel)
   const urnProfile = useMemo(() => {
     const pts = [
       [0.0, 0],
@@ -107,7 +107,7 @@ export function IncenseBurner({ position }: { position: [number, number, number]
       position={position}
       onClick={(e) => {
         e.stopPropagation()
-        setPanel('incense')
+        runAction('incense', 'incense')
       }}
       onPointerOver={() => (document.body.style.cursor = 'pointer')}
       onPointerOut={() => (document.body.style.cursor = '')}

@@ -1,16 +1,12 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import type { ThreeEvent } from '@react-three/fiber'
 import { M } from './materials'
 import { POND } from './LotusPond'
 import { riverHolePath } from './River'
 import { DOCK } from '../lib/river'
-import { useStore } from '../store'
-
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+import { onGroundClick } from './groundClick'
 
 export function Ground() {
-  const walk = useStore((s) => s.walk)
   const geom = useMemo(() => {
     const shape = new THREE.Shape()
     const S = 200
@@ -45,13 +41,7 @@ export function Ground() {
     return m
   }, [])
 
-  const onClick = (e: ThreeEvent<MouseEvent>) => {
-    if (e.delta > 6) return // user is dragging the camera
-    e.stopPropagation()
-    const p = e.point
-    const inside = p.z < 17
-    walk([inside ? clamp(p.x, -18.5, 18.5) : clamp(p.x, -40, 40), 0, inside ? clamp(p.z, -21, 16) : clamp(p.z, 17.5, DOCK.z + 1.5)])
-  }
+  const onClick = onGroundClick
 
   return (
     <group>

@@ -1,22 +1,27 @@
-export type HotspotKey = 'river' | 'gate' | 'courtyard' | 'incense' | 'hall' | 'banyan' | 'wish' | 'pond' | 'bell'
+// Places the player can quick-travel to: where they appear and which way they face.
+import { BANYAN, WISH_FRONT, WISH_TREE } from './layout'
+import { DOCK } from './river'
+import { zoneById } from './zones'
 
-export interface Hotspot {
+export interface Place {
+  key: string
   label: string
   icon: string
-  target: [number, number, number]
-  camera: [number, number, number]
+  x: number
+  z: number
+  yaw: number
 }
 
-export const HOTSPOTS: Record<HotspotKey, Hotspot> = {
-  river: { label: 'Bến sông', icon: '🏮', target: [4, -0.2, 56], camera: [-3.5, 3.4, 45.5] },
-  banyan: { label: 'Gốc đa', icon: '🍂', target: [-7.2, 0.9, 9.6], camera: [-1.4, 3.1, 3.4] },
-  wish: { label: 'Cây ước nguyện', icon: '🎋', target: [8.2, 2.5, 12.4], camera: [4.4, 1.9, 8.4] },
-  gate: { label: 'Tam quan', icon: '⛩️', target: [0, 2.6, 17], camera: [0, 3.6, 29] },
-  courtyard: { label: 'Sân chùa', icon: '🌳', target: [0, 2, -2], camera: [0, 5.5, 14] },
-  incense: { label: 'Lư hương', icon: '🪔', target: [0, 1.35, -1.5], camera: [0.4, 2.3, 2.4] },
-  hall: { label: 'Chính điện', icon: '🛕', target: [0, 2.8, -15.5], camera: [0, 2.5, -8.7] },
-  pond: { label: 'Hồ sen', icon: '🪷', target: [13, -0.2, 3], camera: [7.5, 3.6, 10] },
-  bell: { label: 'Lầu chuông', icon: '🔔', target: [-13, 3.4, 2], camera: [-12.2, 3.1, 8.6] },
-}
+const spot = (id: Parameters<typeof zoneById>[0]) => zoneById(id).spot!
 
-export const HOTSPOT_ORDER: HotspotKey[] = ['gate', 'courtyard', 'incense', 'hall', 'banyan', 'wish', 'pond', 'bell', 'river']
+export const PLACES: Place[] = [
+  { key: 'gate', label: 'Cổng chùa', icon: '⛩️', x: 0, z: 21, yaw: Math.PI },
+  { key: 'courtyard', label: 'Sân chùa', icon: '🌳', x: 0, z: 6, yaw: Math.PI },
+  { key: 'incense', label: 'Lư hương', icon: '🪔', ...spot('incense') },
+  { key: 'hall', label: 'Chính điện', icon: '🛕', ...spot('altar') },
+  { key: 'banyan', label: 'Gốc đa', icon: '🍂', x: -6.2, z: 9.8, yaw: Math.atan2(BANYAN.x + 6.2, BANYAN.z - 9.8) },
+  { key: 'wish', label: 'Cây ước nguyện', icon: '🎋', x: WISH_TREE.x + WISH_FRONT.x * 2.4, z: WISH_TREE.z + WISH_FRONT.z * 2.4, yaw: spot('wish').yaw },
+  { key: 'pond', label: 'Hồ sen', icon: '🪷', ...spot('pond') },
+  { key: 'bell', label: 'Lầu chuông', icon: '🔔', ...spot('bell') },
+  { key: 'river', label: 'Bến sông', icon: '🏮', x: DOCK.x, z: DOCK.z + 1.4, yaw: 0 },
+]

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStore, type LanternColor } from '../store'
 import { softChime } from '../lib/audio'
+import { doAction } from '../lib/player'
 
 const COLORS: { key: LanternColor; label: string; swatch: string }[] = [
   { key: 'pink', label: 'Hồng', swatch: '#f48fb1' },
@@ -12,19 +13,18 @@ const COLORS: { key: LanternColor; label: string; swatch: string }[] = [
 export function LanternPanel() {
   const close = () => useStore.getState().setPanel(null)
   const release = useStore((s) => s.releaseLantern)
-  const goTo = useStore((s) => s.goTo)
   const toast = useStore((s) => s.showToast)
   const [color, setColor] = useState<LanternColor>('pink')
   const [wish, setWish] = useState('')
 
   const onRelease = () => {
-    goTo('river')
     close()
-    // let the camera arrive at the landing before the lantern touches the water
+    // kneel down at the edge of the landing and set the lantern on the water
+    doAction('crouch', 2.2)
     setTimeout(() => {
       release(color, wish.trim())
       softChime()
-    }, 1800)
+    }, 1000)
     toast('Hoa đăng của bạn sẽ trôi theo dòng sông. Bấm vào hoa đăng để xem lại lời nguyện.')
   }
 

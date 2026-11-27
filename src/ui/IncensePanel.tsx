@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { strikeMatch, knockMo } from '../lib/audio'
 import { lunarLabel, solarToLunar } from '../lib/lunar'
+import { doAction } from '../lib/player'
 
 const INTENTIONS = [
   { key: 'an', label: 'Cầu an', text: 'cầu cho gia đình được bình an, mạnh khỏe, mọi sự hanh thông' },
@@ -13,7 +14,6 @@ const INTENTIONS = [
 export function IncensePanel() {
   const close = () => useStore.getState().setPanel(null)
   const light = useStore((s) => s.lightIncense)
-  const goTo = useStore((s) => s.goTo)
   const toast = useStore((s) => s.showToast)
   const [count, setCount] = useState(3)
   const [intention, setIntention] = useState(INTENTIONS[0].key)
@@ -22,11 +22,14 @@ export function IncensePanel() {
   const it = INTENTIONS.find((i) => i.key === intention)!
 
   const onLight = () => {
-    strikeMatch()
-    light(count, it.label, wish.trim())
-    goTo('incense')
     close()
-    setTimeout(() => knockMo(true), 900)
+    // the visitor raises the incense, bows, then plants the sticks in the urn
+    strikeMatch()
+    doAction('pray', 5.5)
+    setTimeout(() => {
+      light(count, it.label, wish.trim())
+      knockMo(true)
+    }, 3200)
     toast(`Bạn đã thắp ${count} nén nhang – ${it.label.toLowerCase()}. Nhang sẽ cháy trong khoảng 20 phút.`)
   }
 

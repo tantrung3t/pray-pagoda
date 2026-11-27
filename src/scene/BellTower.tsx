@@ -7,11 +7,11 @@ import { M } from './materials'
 import { useStore } from '../store'
 import { ringBell } from '../lib/audio'
 import { duckMusic } from '../lib/music'
+import { runAction } from '../lib/activities'
 
 /** Bell tower: click the bell or the striker to ring it. */
 export function BellTower({ position }: { position: [number, number, number] }) {
   const bellNonce = useStore((s) => s.bellNonce)
-  const ring = useStore((s) => s.ringBell)
   const bell = useRef<THREE.Group>(null)
   const striker = useRef<THREE.Group>(null)
   const anim = useRef({ t: 99, swing: 0, vel: 0 })
@@ -65,7 +65,7 @@ export function BellTower({ position }: { position: [number, number, number] }) 
     onPointerOut: () => (document.body.style.cursor = ''),
     onClick: (e: { stopPropagation: () => void }) => {
       e.stopPropagation()
-      ring()
+      runAction('bell', 'ring')
     },
   }
 

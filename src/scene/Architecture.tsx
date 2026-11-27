@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { Roof } from './Roof'
 import { M, plaqueTexture } from './materials'
 import { world } from '../lib/world'
+import { onGroundClick } from './groundClick'
 
 export function Column({ position, height, radius = 0.17, material = M.lacquer }: { position: [number, number, number]; height: number; radius?: number; material?: THREE.Material }) {
   return (
@@ -63,7 +64,7 @@ function Steps({ position, width, count = 3, rise = 0.27, run = 0.4 }: { positio
   return (
     <group position={position}>
       {Array.from({ length: count }, (_, i) => (
-        <mesh key={i} position={[0, rise * (count - i) - rise / 2, run * i + run / 2]} material={M.stone} castShadow receiveShadow>
+        <mesh key={i} position={[0, rise * (count - i) - rise / 2, run * i + run / 2]} material={M.stone} castShadow receiveShadow onClick={onGroundClick}>
           <boxGeometry args={[width, rise, run]} />
         </mesh>
       ))}
@@ -124,13 +125,13 @@ export function MainHall({ position, children }: { position: [number, number, nu
   return (
     <group position={position}>
       {/* platform */}
-      <mesh position={[0, baseH / 2, 0]} material={M.stone} castShadow receiveShadow>
+      <mesh position={[0, baseH / 2, 0]} material={M.stone} castShadow receiveShadow onClick={onGroundClick}>
         <boxGeometry args={[W + 2, baseH, D + 2]} />
       </mesh>
       <Steps position={[0, 0, D / 2 + 1]} width={5} count={3} />
       <group position={[0, baseH, 0]}>
         {/* interior floor */}
-        <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={onGroundClick}>
           <planeGeometry args={[W, D]} />
           <meshStandardMaterial color="#7a3a26" roughness={0.6} />
         </mesh>

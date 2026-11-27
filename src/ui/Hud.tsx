@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BURN_MS, useStore } from '../store'
-import { HOTSPOTS, HOTSPOT_ORDER } from '../lib/hotspots'
+import { PLACES } from '../lib/hotspots'
+import { zoneById } from '../lib/zones'
+import { runAction } from '../lib/activities'
+import { clearAction, teleport } from '../lib/player'
 import { lunarLabel, lunarOccasion, solarToLunar } from '../lib/lunar'
 import { setMuted } from '../lib/audio'
 import { setMusicOn } from '../lib/music'
@@ -29,6 +32,16 @@ export function Hud() {
   const lunar = useMemo(() => solarToLunar(new Date()), [])
   const occasion = lunarOccasion(lunar)
   const [hint, setHint] = useState(true)
+  const [travelOpen, setTravelOpen] = useState(false)
+  const [fading, setFading] = useState(false)
+  const zone = s.nearZone ? zoneById(s.nearZone) : null
+
+  const travel = (x: number, z: number, yaw: number) => {
+    setTravelOpen(false)
+    setFading(true)
+    setTimeout(() => teleport(x, z, yaw), 350)
+    setTimeout(() => setFading(false), 800)
+  }
 
   useEffect(() => {
     s.pruneIncense()
@@ -49,6 +62,21 @@ export function Hud() {
           {occasion && <span className="badge">{occasion}</span>}
         </div>
         <div className="hud-top-right">
+          <div className="travel">
+            <button className={travelOpen ? 'chip icon on' : 'chip icon'} aria-label="Đi nhanh tới" title="Đi nhanh tới" onClick={() => setTravelOpen((o) => !o)}>
+              🗺️
+            </button>
+            {travelOpen && (
+              <div className="travel-menu" role="menu">
+                <div className="travel-title">Đi nhanh tới</div>
+                {PLACES.map((p) => (
+                  <button key={p.key} role="menuitem" onClick={() => travel(p.x, p.z, p.yaw)}>
+                    <span aria-hidden>{p.icon}</span> {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="segmented" role="group" aria-label="Thời gian trong ngày">
             {TIME_OPTIONS.map((o) => (
               <button key={o.key} className={s.timeMode === o.key ? 'on' : ''} title={o.label} aria-label={o.label} onClick={() => s.setTimeMode(o.key)}>
@@ -81,51 +109,41 @@ export function Hud() {
       </header>
 
       {burning.length > 0 && (
-        <div className="chip burning" onClick={() => s.goTo('incense')}>
+        <div className="chip burning" onClick={() => runAction('incense', 'incense')}>
           🪔 {burning.length} nén nhang đang cháy · còn khoảng {minutesLeft} phút
         </div>
       )}
 
-      {hint && <div className="hint">Kéo để xoay · Cuộn/chụm để phóng to · Nhấp xuống đất để đi tới</div>}
+      {hint && <div className="hint">Nhấp xuống đất để đi · W A S D hoặc phím mũi tên · Kéo để xoay camera</div>}
       {s.toast && <div className="toast">{s.toast}</div>}
+      {fading && <div className="fade" />}
 
-      <footer className="hud-bottom" hidden={s.panel === 'sutra'}>
-        <nav className="places" aria-label="Điểm tham quan">
-          {HOTSPOT_ORDER.map((k) => (
-            <button key={k} className={s.focus === k ? 'on' : ''} onClick={() => s.goTo(k)}>
-              <span aria-hidden>{HOTSPOTS[k].icon}</span> {HOTSPOTS[k].label}
-            </button>
-          ))}
-        </nav>
-        <div className="actions">
-          <button className="action" onClick={() => s.setPanel('incense')}>
-            <span aria-hidden>🪔</span> Thắp nhang
-          </button>
-          <button
-            className="action"
-            onClick={() => {
-              if (s.focus !== 'bell') s.goTo('bell')
-              s.ringBell()
-            }}
-          >
-            <span aria-hidden>🔔</span> Thỉnh chuông
-          </button>
-          <button
-            className="action"
-            onClick={() => {
-              s.goTo('hall')
-              s.setPanel('sutra')
-            }}
-          >
-            <span aria-hidden>📿</span> Tụng kinh
-          </button>
-          <button className="action" onClick={() => s.setPanel('lantern')}>
-            <span aria-hidden>🏮</span> Thả hoa đăng
-          </button>
-          <button className="action" onClick={() => s.setPanel('wish')}>
-            <span aria-hidden>🎋</span> Ước nguyện
-          </button>
-        </div>
+      <footer className="hud-bottom" hidden={s.panel !== null}>
+        {s.sitting ? (
+          <div className="prompt">
+            <div className="prompt-title">🧘 Đang ngồi tĩnh tâm</div>
+            <div className="prompt-actions">
+              <button className="action" onClick={() => clearAction()}>
+                Đứng dậy
+              </button>
+            </div>
+          </div>
+        ) : (
+          zone && (
+            <div className="prompt" key={zone.id}>
+              <div className="prompt-title">
+                <span aria-hidden>{zone.icon}</span> {zone.title}
+              </div>
+              <div className="prompt-actions">
+                {zone.actions.map((a) => (
+                  <button key={a.id} className="action" onClick={() => runAction(zone.id, a.id)}>
+                    <span aria-hidden>{a.icon}</span> {a.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )
+        )}
       </footer>
     </div>
   )

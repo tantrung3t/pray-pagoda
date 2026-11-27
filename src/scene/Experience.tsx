@@ -11,6 +11,7 @@ import { Npcs } from './npc/Npcs'
 import { Ground } from './Ground'
 import { DayNightEnvironment } from './Environment'
 import { CameraRig } from './CameraRig'
+import { Player } from './Player'
 
 const OUTER_TREES: [number, number, number, number][] = [
   // x, z, scale, seed
@@ -28,6 +29,7 @@ export function Experience() {
     <>
       <DayNightEnvironment />
       <CameraRig />
+      <Player />
 
       <Ground />
       <Mountains />

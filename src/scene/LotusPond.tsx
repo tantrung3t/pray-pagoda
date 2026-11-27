@@ -6,7 +6,8 @@ import { world } from '../lib/world'
 import { Smoke } from './Smoke'
 import { WaterMaterial } from './WaterMaterial'
 
-export const POND = { x: 13, z: 3, rx: 5.6, rz: 4.4 }
+import { POND, FALLS } from '../lib/layout'
+export { POND, FALLS }
 export const WATER_Y = -0.15
 
 function Water() {
@@ -209,7 +210,6 @@ function Koi() {
 }
 
 /** Waterfall position on the pond's back edge. */
-export const FALLS = new THREE.Vector3(15.2, 0, -1.25)
 const FALL_TOP = 1.55
 
 const fallVert = /* glsl */ `

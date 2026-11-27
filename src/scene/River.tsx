@@ -5,6 +5,7 @@ import { M } from './materials'
 import { WaterMaterial } from './WaterMaterial'
 import { petalGeom } from './LotusPond'
 import { SpeechBubble } from './SpeechBubble'
+import { onGroundClick } from './groundClick'
 import { DOCK, RIVER, lanternPosition, riverZ } from '../lib/river'
 import { world } from '../lib/world'
 import { setWaterProximity } from '../lib/audio'
@@ -82,7 +83,7 @@ function Dock() {
   const z0 = DOCK.z - 3
   return (
     <group position={[DOCK.x, 0, 0]}>
-      <mesh position={[0, 0.2, z0 + len / 2]} material={M.wood} castShadow receiveShadow>
+      <mesh position={[0, 0.2, z0 + len / 2]} material={M.wood} castShadow receiveShadow onClick={onGroundClick}>
         <boxGeometry args={[2.6, 0.12, len]} />
       </mesh>
       {Array.from({ length: 10 }, (_, i) => (

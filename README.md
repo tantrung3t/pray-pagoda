@@ -22,7 +22,8 @@ Open http://localhost:5173. Production build: `npm run build` (output in `dist/`
 ## MVP features
 
 - **3D scene**: three-entrance gate, paved courtyard, main hall with a two-tier upturned roof, Buddha statue, incense burner, bell tower, lotus pond with a stone bridge and koi, bodhi trees, bamboo, distant mountains.
-- **Navigation**: drag to orbit, scroll/pinch to zoom, click the ground to walk there; hotspot buttons fly the camera to each area.
+- **Player character**: you are a lay visitor in a grey-blue robe. Click/tap the ground to walk there, or use WASD / arrow keys; the third-person camera follows and can be orbited and zoomed. Collisions keep you out of walls, statues, trees and water; the main hall is entered by its front steps. A quick-travel menu (🗺️) jumps to any area.
+- **Contextual activities**: actions only appear when you stand next to something you can do — light incense at the burner, chant or prostrate at the altar, ring the bell, hang a wish, release a lantern at the landing, sit by the lotus pond, or talk to a monk. The character acts them out (praying with incense, bowing, sitting, kneeling, tossing the ribbon).
 - **Incense**: light 1, 3 or 5 sticks with an intention and a sample prayer using today's lunar date. Sticks **burn down in real time (20 minutes)** with smoke and persist across reloads (localStorage).
 - **Bell**: the wooden striker swings into the bell, the bell sways and rings.
 - **Flower lanterns**: a river flows past the front of the pagoda; release a lotus lantern with a wish from the wooden landing and watch it drift downstream (it glows at night). Click a lantern to read its wish.
@@ -43,7 +44,12 @@ src/
     world.ts           per-frame environment state (time of day, sun direction)
     lunar.ts           solar → Vietnamese lunar date conversion
     audio.ts           synthesized sounds (Web Audio)
-    hotspots.ts        points of interest and camera positions
+    player.ts          player state and actions
+    navigation.ts      walkable heights, obstacles and collision
+    zones.ts           activity zones and their actions
+    activities.ts      what each action does
+    hotspots.ts        quick-travel places
+    layout.ts          landmark positions
     sutras.ts          sutra texts
     music.ts           generative meditation music
     river.ts           river shape and lantern drift path
@@ -63,7 +69,8 @@ src/
     Nature.tsx         trees, bamboo, mountains, fireflies, rocks
     Environment.tsx    sky, lighting and fog across the day
     CameraRig.tsx      orbit camera + fly-to
-  ui/                  intro screen, HUD, incense and sutra panels
+    Player.tsx         player character: input, movement, poses, zone detection
+  ui/                  intro screen, HUD (context prompt, quick travel), activity panels
 ```
 
 All models are currently procedural geometry; the next step is replacing them with `.glb` models made in Blender.

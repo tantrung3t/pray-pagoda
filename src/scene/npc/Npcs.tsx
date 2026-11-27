@@ -3,8 +3,11 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Monk, newRig, type MonkRig } from './Monk'
 import { SpeechBubble } from '../SpeechBubble'
-import { BANYAN } from '../Nature'
+import { BANYAN, READER_POS } from '../../lib/layout'
 import { M } from '../materials'
+import { npcPositions, npcTalk, type NpcId } from '../../lib/npcs'
+import { dynamicObstacles } from '../../lib/navigation'
+import { player } from '../../lib/player'
 
 const NOVICE_SCALE = 0.68
 
@@ -115,13 +118,13 @@ function Leaves() {
 /* Shared helpers                                                       */
 /* ------------------------------------------------------------------ */
 
-function useTalk(lines: string[]) {
+function useTalk(id: NpcId, lines: string[]) {
   const [text, setText] = useState<string | null>(null)
   const until = useRef(0)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const talk = (e: ThreeEvent<MouseEvent>) => {
-    e.stopPropagation()
+  const talk = (e?: ThreeEvent<MouseEvent>) => {
+    e?.stopPropagation()
     const line = lines[Math.floor(Math.random() * lines.length)]
     setText(line)
     until.current = performance.now() + 6000
@@ -129,6 +132,12 @@ function useTalk(lines: string[]) {
     timer.current = window.setTimeout(() => setText(null), 6000)
   }
   const isTalking = () => performance.now() < until.current
+  useEffect(() => {
+    npcTalk[id] = () => talk()
+    return () => {
+      delete npcTalk[id]
+    }
+  })
   const hover = {
     onPointerOver: () => (document.body.style.cursor = 'pointer'),
     onPointerOut: () => (document.body.style.cursor = ''),
@@ -173,21 +182,21 @@ function Sweeper() {
   const rig = useMemo(newRig, [])
   const route = useMemo(sweepRoute, [])
   const st = useRef({ i: 0, x: route[0][0], z: route[0][1], yaw: Math.PI / 2, phase: 0, prev: new THREE.Vector3(), has: false })
-  const { text, talk, isTalking, close, hover } = useTalk([
+  const { text, talk, isTalking, close, hover } = useTalk('sweeper', [
     'A Di Đà Phật! Con chào thí chủ.',
     'Lá rụng về cội. Quét lá cũng là quét lòng mình đó ạ.',
     'Quét xong lá lại rơi… nên con cứ quét thôi.',
     'Thí chủ ghé gốc đa ngồi nghỉ cho mát nha.',
   ])
 
-  useFrame(({ camera, clock }, dt) => {
+  useFrame(({ clock }, dt) => {
     const s = st.current
     const g = root.current
     if (!g) return
     const t = clock.elapsedTime
     const talking = isTalking()
     if (talking) {
-      tmpV.copy(camera.position)
+      tmpV.copy(player.pos)
       s.yaw = turnTowards(s.yaw, Math.atan2(tmpV.x - s.x, tmpV.z - s.z), Math.min(1, dt * 4))
     } else {
       const [tx, tz] = route[s.i]
@@ -205,6 +214,8 @@ function Sweeper() {
     }
     g.position.set(s.x, 0, s.z)
     g.rotation.y = s.yaw
+    npcPositions.sweeper.set(s.x, 0, s.z)
+    dynamicObstacles.set('sweeper', { x: s.x, z: s.z, r: 0.3 })
     animateWalk(rig, s.phase, talking ? 0 : 1)
 
     // broom: a pulling stroke on the ground, then lifted back
@@ -294,7 +305,7 @@ function Abbot() {
   const root = useRef<THREE.Group>(null)
   const rig = useMemo(newRig, [])
   const st = useRef({ i: 1, x: ABBOT_ROUTE[0].x, z: ABBOT_ROUTE[0].z, yaw: 0, phase: 0, pauseUntil: 0, pausedAt: 0 })
-  const { text, talk, isTalking, close, hover } = useTalk([
+  const { text, talk, isTalking, close, hover } = useTalk('abbot', [
     'A Di Đà Phật. Chúc thí chủ một ngày an lạc.',
     'Tâm an thì cảnh an.',
     'Mỗi bước chân đều có thể là một bước chân thiền.',
@@ -302,7 +313,7 @@ function Abbot() {
     'Hít vào thật sâu… thở ra thật chậm… mọi chuyện rồi sẽ qua.',
   ])
 
-  useFrame(({ camera, clock }, dt) => {
+  useFrame(({ clock }, dt) => {
     const s = st.current
     const g = root.current
     if (!g) return
@@ -312,7 +323,7 @@ function Abbot() {
     let joined = false
     let bowAmount = 0
     if (talking) {
-      s.yaw = turnTowards(s.yaw, Math.atan2(camera.position.x - s.x, camera.position.z - s.z), Math.min(1, dt * 4))
+      s.yaw = turnTowards(s.yaw, Math.atan2(player.pos.x - s.x, player.pos.z - s.z), Math.min(1, dt * 4))
       joined = true
     } else if (t < s.pauseUntil) {
       const stop = ABBOT_ROUTE[(s.i + ABBOT_ROUTE.length - 1) % ABBOT_ROUTE.length]
@@ -344,6 +355,8 @@ function Abbot() {
     }
     g.position.set(s.x, 0, s.z)
     g.rotation.y = s.yaw
+    npcPositions.abbot.set(s.x, 0, s.z)
+    dynamicObstacles.set('abbot', { x: s.x, z: s.z, r: 0.35 })
     animateWalk(rig, s.phase, walking ? 1 : 0)
     if (rig.body) rig.body.rotation.x = bowAmount * 0.35
     // palms joined at the chest when pausing; gentle swing when walking
@@ -364,13 +377,12 @@ function Abbot() {
 /* Novice sitting under the banyan, reading a sutra book               */
 /* ------------------------------------------------------------------ */
 
-export const READER_POS: [number, number, number] = [BANYAN.x + 1.45, 0, BANYAN.z - 0.75]
 
 function Reader() {
   const rig = useMemo(newRig, [])
   const page = useRef<THREE.Group>(null)
   const nextFlip = useRef(6)
-  const { text, talk, isTalking, close, hover } = useTalk([
+  const { text, talk, isTalking, close, hover } = useTalk('reader', [
     'Con đang học kinh, thí chủ ạ.',
     '“Sắc tức thị không, không tức thị sắc”… câu này khó hiểu quá!',
     'Dưới gốc đa mát lắm, thí chủ ngồi nghỉ chút nhé.',

@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { M } from './materials'
 import { world } from '../lib/world'
+import { BANYAN } from '../lib/layout'
 
 function rng(seed: number) {
   let s = seed
@@ -175,7 +176,6 @@ export function Rocks({ items }: { items: [number, number, number][] }) {
   )
 }
 
-export const BANYAN = new THREE.Vector3(-10.5, 0, 11.8)
 
 /** Old banyan tree (cay da): thick buttressed trunk, spreading canopy and hanging aerial roots. */
 export function Banyan() {

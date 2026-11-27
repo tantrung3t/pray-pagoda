@@ -4,10 +4,10 @@ import { lunarLabel, lunarOccasion, solarToLunar } from '../lib/lunar'
 import { ringBell, setMuted, startAmbience } from '../lib/audio'
 import { setMusicOn } from '../lib/music'
 import { world } from '../lib/world'
+import { teleport } from '../lib/player'
 
 export function Intro() {
   const enter = useStore((s) => s.enter)
-  const goTo = useStore((s) => s.goTo)
   const sound = useStore((s) => s.sound)
   const music = useStore((s) => s.music)
   const lunar = useMemo(() => solarToLunar(new Date()), [])
@@ -19,8 +19,9 @@ export function Intro() {
     setMuted(!sound)
     ringBell(0.8)
     setMusicOn(music, () => world.night > 0.5)
+    // the visitor arrives on the path outside the gate
+    teleport(0, 24, Math.PI)
     enter()
-    goTo('gate')
   }
 
   return (

@@ -3,52 +3,30 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import { HOTSPOTS } from '../lib/hotspots'
+import { player } from '../lib/player'
+import { HALL } from '../lib/layout'
 import { useStore } from '../store'
 
-/** Orbit camera that glides smoothly to hotspots or to the point the user clicked. */
+const EYE = 1.3 // look at the player's chest/head
+const tmp = new THREE.Vector3()
+
+/** Third-person camera: orbits around the player and follows them as they walk. */
 export function CameraRig() {
   const controls = useRef<OrbitControlsImpl>(null)
   const camera = useThree((s) => s.camera)
-  const focusNonce = useStore((s) => s.focusNonce)
-  const walkTo = useStore((s) => s.walkTo)
   const entered = useStore((s) => s.entered)
-  const goal = useRef<{ target: THREE.Vector3; cam: THREE.Vector3 } | null>(null)
-
-  useEffect(() => {
-    if (focusNonce === 0) return
-    const h = HOTSPOTS[useStore.getState().focus]
-    goal.current = { target: new THREE.Vector3(...h.target), cam: new THREE.Vector3(...h.camera) }
-  }, [focusNonce])
-
-  useEffect(() => {
-    if (!walkTo || !controls.current) return
-    const t = new THREE.Vector3(walkTo[0], 1.6, walkTo[2])
-    const offset = camera.position.clone().sub(controls.current.target)
-    // keep the view direction, shorten the distance as if walking
-    offset.setLength(THREE.MathUtils.clamp(offset.length(), 5, 9))
-    offset.y = Math.max(offset.y, 1.2)
-    goal.current = { target: t, cam: t.clone().add(offset) }
-  }, [walkTo, camera])
+  const lastTeleport = useRef(-1)
 
   // dev-only hook so automated screenshots can place the camera
   useEffect(() => {
     if (!import.meta.env.DEV) return
-    ;(window as unknown as Record<string, unknown>).__look = (cam: number[], target: number[]) => {
-      goal.current = null
+    const w = window as unknown as Record<string, unknown>
+    w.__player = player
+    w.__look = (cam: number[]) => {
       camera.position.set(cam[0], cam[1], cam[2])
-      controls.current?.target.set(target[0], target[1], target[2])
       controls.current?.update()
     }
   }, [camera])
-
-  useEffect(() => {
-    const c = controls.current
-    if (!c) return
-    const cancel = () => (goal.current = null)
-    c.addEventListener('start', cancel)
-    return () => c.removeEventListener('start', cancel)
-  }, [])
 
   useFrame((_, dt) => {
     const c = controls.current
@@ -61,13 +39,24 @@ export function CameraRig() {
       c.update()
       return
     }
-    const g = goal.current
-    if (!g) return
-    const k = 1 - Math.exp(-dt * 1.8)
-    c.target.lerp(g.target, k)
-    camera.position.lerp(g.cam, k)
+    if (lastTeleport.current !== player.teleportNonce) {
+      // snap behind the player
+      lastTeleport.current = player.teleportNonce
+      c.target.set(player.pos.x, player.pos.y + EYE, player.pos.z)
+      // inside the main hall the camera stays close so it does not end up behind a wall
+      const indoors = Math.abs(player.pos.x - HALL.x) < 7.2 && player.pos.z < HALL.z + 4 && player.pos.z > HALL.z - 5.5
+      const dist = indoors ? 3.4 : 6.5
+      const up = indoors ? 1.9 : 3.4
+      camera.position.set(player.pos.x - Math.sin(player.yaw) * dist, player.pos.y + up, player.pos.z - Math.cos(player.yaw) * dist)
+      c.update()
+      return
+    }
+    // move target and camera together so the user's chosen angle and zoom are kept
+    tmp.set(player.pos.x, player.pos.y + EYE, player.pos.z).sub(c.target)
+    tmp.multiplyScalar(1 - Math.exp(-dt * 10))
+    c.target.add(tmp)
+    camera.position.add(tmp)
     c.update()
-    if (c.target.distanceTo(g.target) < 0.01 && camera.position.distanceTo(g.cam) < 0.01) goal.current = null
   })
 
   return (
@@ -77,11 +66,11 @@ export function CameraRig() {
       enabled={entered}
       enablePan={false}
       enableDamping
-      dampingFactor={0.08}
-      minDistance={1.5}
-      maxDistance={40}
-      maxPolarAngle={Math.PI * 0.49}
-      rotateSpeed={0.5}
+      dampingFactor={0.1}
+      minDistance={2.2}
+      maxDistance={18}
+      maxPolarAngle={Math.PI * 0.48}
+      rotateSpeed={0.55}
       zoomSpeed={0.7}
     />
   )

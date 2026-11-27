@@ -3,9 +3,13 @@ import { useStore } from '../store'
 import { knockMo, ringBell } from '../lib/audio'
 import { setMusicDucked } from '../lib/music'
 import { HEART_SUTRA } from '../lib/sutras'
+import { clearAction } from '../lib/player'
 
 export function SutraPanel() {
-  const close = () => useStore.getState().setPanel(null)
+  const close = () => {
+    useStore.getState().setPanel(null)
+    clearAction()
+  }
   const lines = useMemo(() => HEART_SUTRA.text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(/\s+/)), [])
   const flat = useMemo(() => lines.flatMap((words, li) => words.map((w, wi) => ({ w, li, wi }))), [lines])
   const [idx, setIdx] = useState(-1)

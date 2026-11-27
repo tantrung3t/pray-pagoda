@@ -2,7 +2,7 @@ import { forwardRef, useMemo } from 'react'
 import * as THREE from 'three'
 import type { ThreeElements } from '@react-three/fiber'
 
-export type MonkKind = 'novice' | 'abbot'
+export type MonkKind = 'novice' | 'abbot' | 'visitor'
 
 /** Handles to the animatable parts of a monk figure. */
 export interface MonkRig {
@@ -22,6 +22,7 @@ const TUFT = new THREE.MeshStandardMaterial({ color: '#1d1a18', roughness: 1 })
 const ROBE: Record<MonkKind, THREE.MeshStandardMaterial> = {
   novice: new THREE.MeshStandardMaterial({ color: '#8d7b66', roughness: 0.95 }), // brown-grey robe
   abbot: new THREE.MeshStandardMaterial({ color: '#c58b2a', roughness: 0.85 }), // saffron robe
+  visitor: new THREE.MeshStandardMaterial({ color: '#5f7a9c', roughness: 0.9 }), // lay Buddhist's grey-blue robe (ao trang lam)
 }
 const KASAYA = new THREE.MeshStandardMaterial({ color: '#a8461f', roughness: 0.85 })
 const BEADS = new THREE.MeshStandardMaterial({ color: '#4a2a18', roughness: 0.5 })
@@ -100,6 +101,17 @@ export const Monk = forwardRef<THREE.Group, Props & ThreeElements['group']>(func
               <meshBasicMaterial color="#3a2a20" />
             </mesh>
           ))}
+          {kind === 'visitor' && (
+            // hair: a cap over the top and back of the head, with a small bun
+            <>
+              <mesh position={[0, 0.012, -0.01]} rotation={[-0.35, 0, 0]} scale={[1.06, 1.1, 1.08]} material={TUFT}>
+                <sphereGeometry args={[0.13, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+              </mesh>
+              <mesh position={[0, 0.04, -0.14]} material={TUFT}>
+                <sphereGeometry args={[0.05, 10, 8]} />
+              </mesh>
+            </>
+          )}
           {kind === 'novice' && (
             <mesh position={[0, 0.12, 0.06]} scale={[1, 0.6, 1]} material={TUFT}>
               <sphereGeometry args={[0.035, 8, 6]} />

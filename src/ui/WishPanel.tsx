@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useStore } from '../store'
+import { doAction, player } from '../lib/player'
+import { WISH_TREE } from '../lib/layout'
 
 export function WishPanel() {
   const close = () => useStore.getState().setPanel(null)
   const hang = useStore((s) => s.hangWish)
-  const goTo = useStore((s) => s.goTo)
   const toast = useStore((s) => s.showToast)
   const [text, setText] = useState('')
   const [name, setName] = useState('')
@@ -12,9 +13,13 @@ export function WishPanel() {
 
   const onHang = () => {
     if (!trimmed) return
-    goTo('wish')
     close()
-    setTimeout(() => hang(trimmed, name.trim()), 1500)
+    doAction('toss', 1.3)
+    // release the ribbon from the visitor's raised hand
+    setTimeout(() => {
+      const from: [number, number, number] = [player.pos.x - WISH_TREE.x, player.pos.y + 1.9, player.pos.z - WISH_TREE.z]
+      hang(trimmed, name.trim(), from)
+    }, 450)
     toast('Lời nguyện của bạn đã được treo lên cây. Bấm vào dải vải để đọc lại.')
   }
 

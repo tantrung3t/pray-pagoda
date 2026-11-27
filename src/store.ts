@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { HotspotKey } from './lib/hotspots'
+import type { ZoneId } from './lib/zones'
 import type { TimeMode } from './lib/world'
 
 export const BURN_MS = 20 * 60 * 1000 // one incense stick burns for 20 minutes
@@ -38,6 +38,8 @@ export interface Wish {
   slot: number
   text: string
   name: string
+  /** where the ribbon was thrown from, relative to the tree */
+  from?: [number, number, number]
 }
 
 type Panel = null | 'incense' | 'sutra' | 'lantern' | 'wish'
@@ -47,9 +49,10 @@ interface State {
   sound: boolean
   music: boolean
   timeMode: TimeMode
-  focus: HotspotKey
-  focusNonce: number
-  walkTo: [number, number, number] | null
+  /** activity zone the player is standing in */
+  nearZone: ZoneId | null
+  /** whether the player character is sitting (meditating, chanting...) */
+  sitting: boolean
   panel: Panel
   incense: IncenseStick[]
   offerings: Offering[]
@@ -62,14 +65,14 @@ interface State {
   setSound: (on: boolean) => void
   setMusic: (on: boolean) => void
   setTimeMode: (m: TimeMode) => void
-  goTo: (k: HotspotKey) => void
-  walk: (p: [number, number, number]) => void
+  setNearZone: (z: ZoneId | null) => void
+  setSitting: (on: boolean) => void
   setPanel: (p: Panel) => void
   lightIncense: (count: number, intention: string, wish: string) => void
   pruneIncense: () => void
   ringBell: () => void
   releaseLantern: (color: LanternColor, wish: string) => void
-  hangWish: (text: string, name: string) => void
+  hangWish: (text: string, name: string, from?: [number, number, number]) => void
   showToast: (msg: string) => void
 }
 
@@ -82,9 +85,8 @@ export const useStore = create<State>()(
       sound: true,
       music: true,
       timeMode: 'auto',
-      focus: 'gate',
-      focusNonce: 0,
-      walkTo: null,
+      nearZone: null,
+      sitting: false,
       panel: null,
       incense: [],
       offerings: [],
@@ -97,8 +99,8 @@ export const useStore = create<State>()(
       setSound: (sound) => set({ sound }),
       setMusic: (music) => set({ music }),
       setTimeMode: (timeMode) => set({ timeMode }),
-      goTo: (focus) => set((s) => ({ focus, focusNonce: s.focusNonce + 1, walkTo: null })),
-      walk: (walkTo) => set({ walkTo }),
+      setNearZone: (nearZone) => set({ nearZone }),
+      setSitting: (sitting) => set({ sitting }),
       setPanel: (panel) => set({ panel }),
 
       lightIncense: (count, intention, wish) => {
@@ -127,7 +129,7 @@ export const useStore = create<State>()(
           lanterns: [...s.lanterns.filter((l) => now - l.at < LANTERN_LIFE_MS), { id: String(now), at: now, color, wish }].slice(-30),
         }))
       },
-      hangWish: (text, name) => {
+      hangWish: (text, name, from) => {
         const now = Date.now()
         set((s) => {
           // take a free branch slot, or replace the oldest wish when the tree is full
@@ -137,7 +139,7 @@ export const useStore = create<State>()(
           if (free.length) slot = free[Math.floor(Math.random() * free.length)]
           const kept = slot >= 0 ? s.wishes : s.wishes.slice(1)
           if (slot < 0) slot = s.wishes[0].slot
-          return { wishes: [...kept, { id: String(now), at: now, slot, text, name }] }
+          return { wishes: [...kept, { id: String(now), at: now, slot, text, name, from }] }
         })
       },
       showToast: (toast) => {
