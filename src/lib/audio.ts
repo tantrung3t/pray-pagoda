@@ -121,54 +121,8 @@ export function startAmbience(dayFn: () => boolean) {
   ambienceStarted = true
   startWater()
 
-  // a soft breeze in the leaves: long pink-noise loop, band-limited and gently swelling
-  const len = c.sampleRate * 12
-  const buf = c.createBuffer(2, len, c.sampleRate)
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buf.getChannelData(ch)
-    // Paul Kellet's pink noise filter
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1
-      b0 = 0.99886 * b0 + w * 0.0555179
-      b1 = 0.99332 * b1 + w * 0.0750759
-      b2 = 0.969 * b2 + w * 0.153852
-      b3 = 0.8665 * b3 + w * 0.3104856
-      b4 = 0.55 * b4 + w * 0.5329522
-      b5 = -0.7616 * b5 - w * 0.016898
-      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11
-      b6 = w * 0.115926
-    }
-    // fade the loop seam
-    const f = c.sampleRate * 0.5
-    for (let i = 0; i < f; i++) {
-      const k = i / f
-      d[i] *= k
-      d[len - 1 - i] *= k
-    }
-  }
-  const src = c.createBufferSource()
-  src.buffer = buf
-  src.loop = true
-  const hp = c.createBiquadFilter()
-  hp.type = 'highpass'
-  hp.frequency.value = 350
-  const lp = c.createBiquadFilter()
-  lp.type = 'lowpass'
-  lp.frequency.value = 1800
-  const g = c.createGain()
-  g.gain.value = 0.016
-  // two slow swells that drift in and out of phase
-  for (const [freq, depth] of [[0.031, 0.008], [0.093, 0.005]]) {
-    const lfo = c.createOscillator()
-    lfo.frequency.value = freq
-    const lfoG = c.createGain()
-    lfoG.gain.value = depth
-    lfo.connect(lfoG).connect(g.gain)
-    lfo.start()
-  }
-  src.connect(hp).connect(lp).connect(g).connect(master!)
-  src.start()
+  // no continuous wind bed: any noise layer reads as hiss; the grounds stay quiet apart from
+  // birds or crickets, distant wind chimes, and running water near the pond and river
 
   // distant wind chimes now and then
   const chimes = () => {
@@ -296,10 +250,11 @@ function startWater() {
   }, 55)
 }
 
-/** 0..1 proximity to the waterfall; a faint murmur remains everywhere in the grounds. */
+/** 0..1 proximity to the waterfall or river. */
 export function setWaterProximity(p: number) {
   if (!waterGain) return
-  waterGain.gain.setTargetAtTime(0.012 + 0.16 * p, waterGain.context.currentTime, 0.4)
+  // silent away from the water, rising as the visitor approaches
+  waterGain.gain.setTargetAtTime(0.16 * p * p, waterGain.context.currentTime, 0.4)
 }
 
 /** Small, bright chime (wind-bell like) for releasing a lantern or hanging a wish. */
