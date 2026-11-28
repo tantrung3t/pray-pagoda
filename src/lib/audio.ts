@@ -3,6 +3,7 @@ let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let ambienceStarted = false
 let birdTimer: number | undefined
+let chimeTimer: number | undefined
 let isDay = () => true
 
 function ac() {
@@ -120,31 +121,63 @@ export function startAmbience(dayFn: () => boolean) {
   ambienceStarted = true
   startWater()
 
-  // wind: low-passed brown noise with a slow gain LFO
-  const len = c.sampleRate * 4
-  const buf = c.createBuffer(1, len, c.sampleRate)
-  const d = buf.getChannelData(0)
-  let last = 0
-  for (let i = 0; i < len; i++) {
-    last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02
-    d[i] = last * 3.5
+  // a soft breeze in the leaves: long pink-noise loop, band-limited and gently swelling
+  const len = c.sampleRate * 12
+  const buf = c.createBuffer(2, len, c.sampleRate)
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch)
+    // Paul Kellet's pink noise filter
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1
+      b0 = 0.99886 * b0 + w * 0.0555179
+      b1 = 0.99332 * b1 + w * 0.0750759
+      b2 = 0.969 * b2 + w * 0.153852
+      b3 = 0.8665 * b3 + w * 0.3104856
+      b4 = 0.55 * b4 + w * 0.5329522
+      b5 = -0.7616 * b5 - w * 0.016898
+      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11
+      b6 = w * 0.115926
+    }
+    // fade the loop seam
+    const f = c.sampleRate * 0.5
+    for (let i = 0; i < f; i++) {
+      const k = i / f
+      d[i] *= k
+      d[len - 1 - i] *= k
+    }
   }
   const src = c.createBufferSource()
   src.buffer = buf
   src.loop = true
+  const hp = c.createBiquadFilter()
+  hp.type = 'highpass'
+  hp.frequency.value = 350
   const lp = c.createBiquadFilter()
   lp.type = 'lowpass'
-  lp.frequency.value = 420
+  lp.frequency.value = 1800
   const g = c.createGain()
-  g.gain.value = 0.05
-  const lfo = c.createOscillator()
-  lfo.frequency.value = 0.07
-  const lfoG = c.createGain()
-  lfoG.gain.value = 0.03
-  lfo.connect(lfoG).connect(g.gain)
-  src.connect(lp).connect(g).connect(master!)
+  g.gain.value = 0.016
+  // two slow swells that drift in and out of phase
+  for (const [freq, depth] of [[0.031, 0.008], [0.093, 0.005]]) {
+    const lfo = c.createOscillator()
+    lfo.frequency.value = freq
+    const lfoG = c.createGain()
+    lfoG.gain.value = depth
+    lfo.connect(lfoG).connect(g.gain)
+    lfo.start()
+  }
+  src.connect(hp).connect(lp).connect(g).connect(master!)
   src.start()
-  lfo.start()
+
+  // distant wind chimes now and then
+  const chimes = () => {
+    chimeTimer = window.setTimeout(() => {
+      windChimes(isDay() ? 1 : 0.6)
+      chimes()
+    }, (isDay() ? 14000 : 24000) + Math.random() * 20000)
+  }
+  chimes()
 
   const schedule = () => {
     birdTimer = window.setTimeout(() => {
@@ -158,6 +191,7 @@ export function startAmbience(dayFn: () => boolean) {
 
 export function stopAmbience() {
   if (birdTimer) clearTimeout(birdTimer)
+  if (chimeTimer) clearTimeout(chimeTimer)
 }
 
 function chirp() {
@@ -293,4 +327,36 @@ export function softChime() {
       o.stop(t + delay + decay + 0.05)
     }
   })
+}
+
+/** A few soft, high notes of a bamboo/metal wind chime (pentatonic so it never clashes with the music). */
+function windChimes(level = 1) {
+  const c = ac()
+  const notes = [1174.7, 1318.5, 1568, 1760, 2093, 2349.3]
+  const pan = c.createStereoPanner()
+  pan.pan.value = Math.random() * 1.2 - 0.6
+  const out = c.createGain()
+  out.gain.value = 0.028 * level
+  out.connect(pan).connect(master!)
+  const count = 2 + Math.floor(Math.random() * 4)
+  let t = c.currentTime + 0.05
+  for (let n = 0; n < count; n++) {
+    const f = notes[Math.floor(Math.random() * notes.length)]
+    for (const [ratio, amp, decay] of [
+      [1, 1, 3.2],
+      [2.76, 0.18, 1.2],
+      [5.4, 0.05, 0.5],
+    ] as const) {
+      const o = c.createOscillator()
+      o.frequency.value = f * ratio
+      const g = c.createGain()
+      g.gain.setValueAtTime(0, t)
+      g.gain.linearRampToValueAtTime(amp, t + 0.004)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + decay)
+      o.connect(g).connect(out)
+      o.start(t)
+      o.stop(t + decay + 0.05)
+    }
+    t += 0.18 + Math.random() * 0.5
+  }
 }
