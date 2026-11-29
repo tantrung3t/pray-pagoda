@@ -91,7 +91,7 @@ export const useStore = create<State>()(
       sound: true,
       music: true,
       quality: defaultQuality(),
-      grade: 'current',
+      grade: 'natural',
       timeMode: 'auto',
       nearZone: null,
       sitting: false,

@@ -1,4 +1,4 @@
-// Colour grading presets applied after tone mapping.
+// Colour grading presets applied after tone mapping. The default is 'natural' (see store.ts).
 export type Grade = 'current' | 'vivid' | 'natural' | 'cinematic'
 
 export interface GradeSpec {
