@@ -6,6 +6,7 @@ import { useStore } from '../store'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { player } from '../lib/player'
 import { QUALITY } from '../lib/quality'
+import { GRADES, gradeOverride } from '../lib/grade'
 
 type Key = [number, string, string, string, number]
 // [hour, zenith, horizon, sun color, sun intensity]
@@ -165,7 +166,8 @@ export function DayNightEnvironment() {
     uniforms.uTime.value += dt
     // haze colour: the horizon by day, deep blue at night
     fog.color.copy(uniforms.uHorizon.value).lerp(tmpA.set('#b8c8d8'), (1 - world.night) * (1 - world.golden) * 0.5)
-    fog.density = THREE.MathUtils.lerp(0.0032, 0.008, world.night)
+    const g = GRADES[gradeOverride() ?? useStore.getState().grade]
+    fog.density = THREE.MathUtils.lerp(0.0032 * g.haze, 0.008, world.night)
 
     const intensity = sampleIntensity(h)
     const s = sun.current

@@ -1,4 +1,6 @@
-import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { GRADES, gradeOverride } from '../lib/grade'
+import { TintEffect } from './TintEffect'
 import { ToneMappingMode } from 'postprocessing'
 import { useStore } from '../store'
 import { QUALITY } from '../lib/quality'
@@ -48,6 +50,8 @@ const UNDERGROWTH: { name: ModelName; x: number; z: number; s: number }[] = (() 
 export function Experience() {
   const quality = useStore((s) => s.quality)
   const q = QUALITY[quality]
+  const storedGrade = useStore((s) => s.grade)
+  const g = GRADES[gradeOverride() ?? storedGrade]
   return (
     <>
       <DayNightEnvironment />
@@ -97,7 +101,7 @@ export function Experience() {
       <Fireflies center={[0, 0, 52]} radius={14} count={45} />
 
       {/* ambient occlusion, bloom on bright lights, filmic AgX tone mapping and SMAA anti-aliasing */}
-      <EffectComposer multisampling={0} key={quality}>
+      <EffectComposer multisampling={0} key={`${quality}-${g.label}`}>
         {q.ao !== 'off' ? (
           <N8AO
             ref={(p: unknown) => {
@@ -114,7 +118,10 @@ export function Experience() {
           <></>
         )}
         {q.bloom ? <Bloom mipmapBlur intensity={0.55} luminanceThreshold={1.6} luminanceSmoothing={0.4} /> : <></>}
-        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        <ToneMapping mode={g.toneMapping === 'neutral' ? ToneMappingMode.NEUTRAL : ToneMappingMode.ACES_FILMIC} />
+        <BrightnessContrast brightness={g.brightness} contrast={g.contrast} />
+        <HueSaturation saturation={g.saturation} />
+        <TintEffect tint={g.tint} />
         <SMAA />
         <Vignette offset={0.3} darkness={0.42} />
       </EffectComposer>

@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import type { ZoneId } from './lib/zones'
 import type { TimeMode } from './lib/world'
 import { defaultQuality, type Quality } from './lib/quality'
+import type { Grade } from './lib/grade'
 
 export const BURN_MS = 20 * 60 * 1000 // one incense stick burns for 20 minutes
 export const MAX_STICKS = 45
@@ -50,6 +51,7 @@ interface State {
   sound: boolean
   music: boolean
   quality: Quality
+  grade: Grade
   timeMode: TimeMode
   /** activity zone the player is standing in */
   nearZone: ZoneId | null
@@ -67,6 +69,7 @@ interface State {
   setSound: (on: boolean) => void
   setMusic: (on: boolean) => void
   setQuality: (q: Quality) => void
+  setGrade: (g: Grade) => void
   setTimeMode: (m: TimeMode) => void
   setNearZone: (z: ZoneId | null) => void
   setSitting: (on: boolean) => void
@@ -88,6 +91,7 @@ export const useStore = create<State>()(
       sound: true,
       music: true,
       quality: defaultQuality(),
+      grade: 'current',
       timeMode: 'auto',
       nearZone: null,
       sitting: false,
@@ -103,6 +107,7 @@ export const useStore = create<State>()(
       setSound: (sound) => set({ sound }),
       setMusic: (music) => set({ music }),
       setQuality: (quality) => set({ quality }),
+      setGrade: (grade) => set({ grade }),
       setTimeMode: (timeMode) => set({ timeMode }),
       setNearZone: (nearZone) => set({ nearZone }),
       setSitting: (sitting) => set({ sitting }),
@@ -155,7 +160,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'chua-ao',
-      partialize: (s) => ({ sound: s.sound, music: s.music, quality: s.quality, timeMode: s.timeMode, incense: s.incense, offerings: s.offerings, lanterns: s.lanterns, wishes: s.wishes }),
+      partialize: (s) => ({ sound: s.sound, music: s.music, quality: s.quality, grade: s.grade, timeMode: s.timeMode, incense: s.incense, offerings: s.offerings, lanterns: s.lanterns, wishes: s.wishes }),
     },
   ),
 )
