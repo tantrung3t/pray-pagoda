@@ -34,6 +34,32 @@ Open http://localhost:5173. Production build: `npm run build` (output in `dist/`
 - **Lunar calendar**: lunar date, sexagenary year, full moon / new moon and festivals (Buddha's Birthday, Vu Lan...).
 - **Audio**: bell, wooden fish, wind, birds by day, crickets by night, flowing water near the pond and river, and generative meditation music (zither, bamboo flute, singing bowls), all synthesized with Web Audio (no audio files).
 
+## Rendering diagnostics
+
+URL switches for narrowing down a rendering problem on a particular device without a new build
+(they can be combined, e.g. `/?off=bloom,smaa&shadows=basic`):
+
+| Switch | Effect |
+| --- | --- |
+| `?off=ao,bloom,grade,smaa,vignette` | switch off post effects (any subset) |
+| `?shadows=off\|basic\|pcf\|vsm` | shadow filtering (default `pcf`) |
+| `?env=off` | no sky environment lighting |
+| `?normalmaps=off` | ignore all normal maps |
+| `?orm=off` | ignore ambient-occlusion / roughness / metalness maps |
+| `?sanitize=off` | disable the colour guards described below |
+| `?debug=nan` | paint invalid pixels: NaN/Inf magenta, negative yellow, extremely bright cyan (guards off) |
+| `?debug=guarded` | the same detector with the guards on (should show nothing) |
+
+Every shader output passes through a guard (`src/scene/shaderSafety.ts`) that turns NaN/Inf and
+negative values into 0 before the final sRGB encoding. The encoding computes `pow(x, 1/2.4)`, which
+is undefined for negative `x`: many GPUs return NaN and show it as white, while the software
+renderers used in headless testing return 0. The colour grade pushes the darkest pixels slightly below
+zero, which made shadows white on some machines. `window.__scanGeometry()` (development builds only)
+lists meshes with invalid normals, positions or UVs.
+
+After a deployment the page reloads itself once when the new service worker takes over, so a test
+always runs the latest build.
+
 ## Project structure
 
 ```
@@ -68,6 +94,7 @@ src/
     WaterMaterial.tsx  shared water shader
     Nature.tsx         trees, bamboo, mountains, fireflies, rocks
     Environment.tsx    sky, lighting and fog across the day
+    shaderSafety.ts    global shader guards against NaN / negative colours (see below)
     CameraRig.tsx      orbit camera + fly-to
     Player.tsx         player character: input, Rapier character controller, poses, zone detection
     PhysicsWorld.tsx   Rapier colliders: ground, buildings, obstacles, water edges, NPCs

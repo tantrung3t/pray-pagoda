@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { sanitizeNormals } from './geometrySafety'
 
 export interface RoofOptions {
   width: number // along X, including the overhang
@@ -73,6 +74,8 @@ export function createRoofGeometry({ width, depth, height, lift = 0.8, ridge = 0
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   g.setIndex(idx)
   g.computeVertexNormals()
+  // the ridge row collapses onto a line, leaving vertices whose triangles are all degenerate
+  sanitizeNormals(g)
 
   // columns that run exactly through the four corners: the hip lines
   const cornerCols: number[] = []

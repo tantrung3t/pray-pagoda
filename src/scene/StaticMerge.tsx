@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { sanitizeNormals } from './geometrySafety'
 
 /**
  * Batches static geometry to cut draw calls: after its children mount, every plain mesh inside
@@ -53,6 +54,8 @@ export function StaticMerge({ children }: { children: ReactNode }) {
       const geo = mergeGeometries(b.geoms, false)
       b.geoms.forEach((x) => x.dispose())
       if (!geo) continue
+      // a zero or NaN normal from any source geometry would shade as NaN
+      sanitizeNormals(geo)
       const mesh = new THREE.Mesh(geo, mat)
       mesh.castShadow = b.cast
       mesh.receiveShadow = b.receive

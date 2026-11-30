@@ -1,4 +1,6 @@
 // The 3D scene. Loaded lazily (see App.tsx) so the intro screen appears before the 3D libraries download.
+// shader guards must be installed before any material compiles
+import './shaderSafety'
 import { Suspense, lazy, useEffect } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { initTextures } from './pbr'
@@ -8,6 +10,10 @@ import * as THREE from 'three'
 import { Experience } from './Experience'
 import { useStore } from '../store'
 import { QUALITY } from '../lib/quality'
+import { DIAG } from '../lib/diagnostics'
+import { scanScene } from './geometrySafety'
+
+const SHADOW_TYPES = { off: THREE.PCFShadowMap, basic: THREE.BasicShadowMap, pcf: THREE.PCFShadowMap, vsm: THREE.VSMShadowMap }
 
 /** Performance overlay (FPS, draw calls, GPU time), loaded only when the URL contains ?perf. */
 const Perf = lazy(() => import('r3f-perf').then((m) => ({ default: m.Perf })))
@@ -20,6 +26,8 @@ const showPerf = new URLSearchParams(location.search).has('perf')
 function Ready() {
   const { gl, scene, camera } = useThree()
   useEffect(() => {
+    // development aid: window.__scanGeometry() lists meshes with invalid normals, positions or UVs
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__scanGeometry = () => scanScene(scene)
     let alive = true
     Promise.all([initTextures(gl), initPathfinding().catch((e) => console.warn(e))])
       .then(() => gl.compileAsync(scene, camera).catch(() => undefined))
@@ -35,12 +43,15 @@ export default function SceneCanvas() {
   const quality = useStore((s) => s.quality)
   return (
     <Canvas
-      shadows
+      shadows={DIAG.shadows === 'off' ? false : { type: SHADOW_TYPES[DIAG.shadows] }}
       dpr={QUALITY[quality].dpr}
       camera={{ fov: 50, near: 0.1, far: 600, position: [0, 7, 46] }}
-      gl={{ antialias: false, powerPreference: 'high-performance' }}
+      // An opaque canvas: a pixel with alpha below 1 would be blended with the page by the browser's
+      // compositor, and with non-premultiplied colour it can show up brighter than it was rendered.
+      gl={{ antialias: false, alpha: false, premultipliedAlpha: true, powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
-        gl.shadowMap.type = THREE.PCFShadowMap
+        gl.setClearColor('#120c08', 1)
+        gl.shadowMap.type = SHADOW_TYPES[DIAG.shadows]
         // start the texture downloads as early as possible
         void initTextures(gl)
       }}

@@ -33,6 +33,8 @@ import { CameraRig } from './CameraRig'
 import { Player } from './Player'
 import { Physics } from '@react-three/rapier'
 import { PhysicsWorld } from './PhysicsWorld'
+import { SanitizePass } from './SanitizePass'
+import { DIAG } from '../lib/diagnostics'
 
 const OUTER_TREES: [number, number, number, number][] = [
   // x, z, scale, seed
@@ -62,9 +64,9 @@ const UNDERGROWTH: { name: ModelName; x: number; z: number; s: number }[] = (() 
 
 /**
  * Post effects switched off from the URL, for diagnosing rendering problems on a particular device:
- * ?off=ao,bloom,grade,smaa,vignette (any subset).
+ * ?off=ao,bloom,grade,smaa,vignette (any subset). See lib/diagnostics.ts for the other switches.
  */
-const OFF = new Set((new URLSearchParams(location.search).get('off') ?? '').split(',').map((x) => x.trim()))
+const OFF = DIAG.off
 
 export function Experience() {
   const quality = useStore((s) => s.quality)
@@ -138,6 +140,8 @@ export function Experience() {
         ) : (
           <></>
         )}
+        {/* no NaN, Inf or negative value may reach the bloom blur or the tone mapping */}
+        {DIAG.sanitize ? <SanitizePass /> : <></>}
         {q.bloom && !OFF.has('bloom') ? <Bloom mipmapBlur intensity={0.55} luminanceThreshold={1.6} luminanceSmoothing={0.4} /> : <></>}
         <ToneMapping mode={g.toneMapping === 'neutral' ? ToneMappingMode.NEUTRAL : ToneMappingMode.ACES_FILMIC} />
         {!OFF.has('grade') ? <BrightnessContrast brightness={g.brightness} contrast={g.contrast} /> : <></>}

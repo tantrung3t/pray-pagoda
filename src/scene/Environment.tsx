@@ -7,6 +7,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { player } from '../lib/player'
 import { QUALITY } from '../lib/quality'
 import { GRADES, gradeOverride } from '../lib/grade'
+import { DIAG } from '../lib/diagnostics'
 
 type Key = [number, string, string, string, number]
 // [hour, zenith, horizon, sun color, sun intensity]
@@ -241,7 +242,8 @@ export function DayNightEnvironment() {
       const rt = env.pmrem.fromScene(env.envScene, 0, 0.1, 2000)
       env.rt?.dispose()
       env.rt = rt
-      scene.environment = rt.texture
+      // ?env=off: no sky lighting, for diagnosing the environment map on a particular GPU
+      scene.environment = DIAG.env ? rt.texture : null
     }
     // the sky model outputs low-dynamic-range values, so its light is boosted to a natural sun:sky ratio
     scene.environmentIntensity = THREE.MathUtils.lerp(0.2, 0.12, world.night)

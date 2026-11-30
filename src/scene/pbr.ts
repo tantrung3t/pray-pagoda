@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 import AVERAGES from './textureAverages.json'
+import { DIAG } from '../lib/diagnostics'
 
 // Textures are KTX2 (Basis Universal): they stay compressed on the GPU, using several times less
 // video memory than JPEGs. Materials are created at import time with neutral 1x1 placeholders; the
@@ -125,8 +126,16 @@ export function pbr(name: string, o: PbrOptions = {}) {
       .replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
-        vTriPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vTriNormal = normalize(mat3(modelMatrix) * objectNormal);`,
+        {
+          // world position and normal, including instancing and non-uniform scale (the view-space
+          // normal is already corrected for both); normalised per pixel, where a zero vector is caught
+          vec4 triWorld = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            triWorld = instanceMatrix * triWorld;
+          #endif
+          vTriPos = (modelMatrix * triWorld).xyz;
+          vTriNormal = (vec4(transformedNormal, 0.0) * viewMatrix).xyz;
+        }`,
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -151,15 +160,16 @@ export function pbr(name: string, o: PbrOptions = {}) {
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        vec3 triN = normalize(vTriNormal);
+        // a zero or NaN normal (degenerate triangle) must not turn the blend weights into 0/0
+        vec3 triN = dot(vTriNormal, vTriNormal) > 1e-12 ? normalize(vTriNormal) : vec3(0.0, 1.0, 0.0);
         triW = pow(abs(triN), vec3(4.0));
-        triW /= (triW.x + triW.y + triW.z);
+        triW /= max(triW.x + triW.y + triW.z, 1e-4);
         vec3 tp = vTriPos * triScale;
         triUvX = tp.zy; triUvY = tp.xz; triUvZ = tp.xy;
         vec3 texCol = triSample(triColor).rgb;
         vec3 detailCol = texCol / max(triAvg, vec3(0.04));
         diffuseColor.rgb *= mix(texCol, detailCol, triDetail);
-        vec4 orm = triSample(triOrm);
+        vec4 orm = ${DIAG.orm ? 'triSample(triOrm)' : 'vec4(1.0, 0.75, 0.0, 1.0)'};
         diffuseColor.rgb *= mix(1.0, orm.r, triAo);`,
       )
       .replace(
@@ -170,7 +180,10 @@ export function pbr(name: string, o: PbrOptions = {}) {
       )
       .replace(
         '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
+        // ?normalmaps=off (diagnostics): no normal mapping
+        !DIAG.normalMaps
+          ? ''
+          : `#include <normal_fragment_maps>
         {
           // whiteout-blended triplanar normal mapping in world space
           vec3 N = triN * faceDirection;
@@ -181,12 +194,18 @@ export function pbr(name: string, o: PbrOptions = {}) {
           nX = vec3(nX.xy + N.zy, abs(nX.z) * N.x);
           nY = vec3(nY.xy + N.xz, abs(nY.z) * N.y);
           nZ = vec3(nZ.xy + N.xy, abs(nZ.z) * N.z);
-          vec3 wn = normalize(nX.zyx * triW.x + nY.xzy * triW.y + nZ.xyz * triW.z);
-          normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+          vec3 wn = nX.zyx * triW.x + nY.xzy * triW.y + nZ.xyz * triW.z;
+          // the blend can cancel out to a zero vector: keep the unperturbed normal then
+          if (dot(wn, wn) > 1e-12) normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+          else normal = nonPerturbedNormal;
+          // keep the normal facing the camera, so silhouettes do not catch grazing sky reflections
+          vec3 triV = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+          float triNV = dot(normal, triV);
+          if (triNV < 0.05 && dot(nonPerturbedNormal, triV) > 0.0) normal = normalize(normal + triV * (0.05 - triNV));
         }`,
       )
   }
-  mat.customProgramCacheKey = () => `tri-${name}`
+  mat.customProgramCacheKey = () => `tri2-${name}`
   return mat
 }
 

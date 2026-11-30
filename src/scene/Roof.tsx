@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { createRoofGeometry, type RoofOptions, type RoofShape } from './roof'
 import { M } from './materials'
+import { sanitizeNormals } from './geometrySafety'
 
 const THICK = 0.16 // roof thickness at the eaves
 const UP = new THREE.Vector3(0, 1, 0)
@@ -12,6 +13,7 @@ function prep(g: THREE.BufferGeometry) {
   const out = g.index ? g.toNonIndexed() : g
   for (const name of Object.keys(out.attributes)) if (!['position', 'normal'].includes(name)) out.deleteAttribute(name)
   if (!out.attributes.normal) out.computeVertexNormals()
+  sanitizeNormals(out)
   out.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(out.attributes.position.count * 2), 2))
   return out
 }
