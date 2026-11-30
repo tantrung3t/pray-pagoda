@@ -5,7 +5,7 @@ import { Monk, newRig } from './npc/Monk'
 import { heldKeys, joystick, now, player, clearAction } from '../lib/player'
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { zoneAt } from '../lib/zones'
-import { AnimatedCharacter, loadManifest, type AnimState, type CharacterSpec } from './character/AnimatedCharacter'
+import { AnimatedCharacter, CharacterBoundary, loadManifest, type AnimState, type CharacterSpec, type CharacterState } from './character/AnimatedCharacter'
 import { useStore } from '../store'
 
 const WALK_SPEED = 2.3
@@ -94,10 +94,11 @@ export function Player() {
   useEffect(() => {
     loadManifest().then((m) => setVisitorSpec(m.visitor))
   }, [])
+  const moveSpeed = useRef(0) // m/s, so the walk clip's steps match the movement
   const animState = useMemo(
-    () => (): { state: AnimState; speed?: number } => {
-      if (player.action !== 'none') return { state: player.action as AnimState }
-      return player.moving ? { state: 'walk', speed: 1 } : { state: 'idle' }
+    () => (): CharacterState => {
+      if (player.action !== 'none') return { state: player.action as AnimState, duration: player.actionUntil - player.actionStart }
+      return player.moving ? { state: 'walk', speed: moveSpeed.current } : { state: 'idle' }
     },
     [],
   )
@@ -190,6 +191,7 @@ export function Player() {
 
     const moving = (mx !== 0 || mz !== 0) && player.action === 'none'
     player.moving = moving
+    moveSpeed.current = moving ? WALK_SPEED * Math.hypot(mx, mz) : 0
 
     // ---- physics: move the capsule with the character controller ----
     const rb = bodyRef.current
@@ -312,6 +314,27 @@ export function Player() {
     }
   })
 
+  // procedural figure: used without a skinned visitor, while it loads, and if it fails to load
+  const figure = (
+    <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98}>
+      {/* three incense sticks held between joined palms while praying */}
+      <group ref={incense} position={[0, 1.2, 0.42]} visible={false}>
+        {[-0.025, 0, 0.025].map((x) => (
+          <group key={x} position={[x, 0.18, 0]} rotation={[0, 0, x * 4]}>
+            <mesh>
+              <cylinderGeometry args={[0.006, 0.006, 0.36, 4]} />
+              <meshStandardMaterial color="#6b4a2e" />
+            </mesh>
+            <mesh position={[0, 0.18, 0]}>
+              <sphereGeometry args={[0.011, 6, 4]} />
+              <meshBasicMaterial color={[6, 1.6, 0.3]} toneMapped={false} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+    </Monk>
+  )
+
   return (
     <>
       <RigidBody ref={bodyRef} type="kinematicPosition" colliders={false} position={[player.pos.x, player.pos.y, player.pos.z]} enabledRotations={[false, false, false]}>
@@ -319,27 +342,13 @@ export function Player() {
       </RigidBody>
       <group ref={root}>
         {visitorSpec ? (
-          <Suspense fallback={null}>
-            <AnimatedCharacter spec={visitorSpec} getState={animState} />
-          </Suspense>
+          <CharacterBoundary fallback={figure}>
+            <Suspense fallback={figure}>
+              <AnimatedCharacter spec={visitorSpec} getState={animState} fallback={figure} />
+            </Suspense>
+          </CharacterBoundary>
         ) : (
-          <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98}>
-            {/* three incense sticks held between joined palms while praying */}
-            <group ref={incense} position={[0, 1.2, 0.42]} visible={false}>
-              {[-0.025, 0, 0.025].map((x) => (
-                <group key={x} position={[x, 0.18, 0]} rotation={[0, 0, x * 4]}>
-                  <mesh>
-                    <cylinderGeometry args={[0.006, 0.006, 0.36, 4]} />
-                    <meshStandardMaterial color="#6b4a2e" />
-                  </mesh>
-                  <mesh position={[0, 0.18, 0]}>
-                    <sphereGeometry args={[0.011, 6, 4]} />
-                    <meshBasicMaterial color={[6, 1.6, 0.3]} toneMapped={false} />
-                  </mesh>
-                </group>
-              ))}
-            </group>
-          </Monk>
+          figure
         )}
       </group>
       <TargetMarker />

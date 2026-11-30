@@ -1,7 +1,7 @@
 // Skinned, animated characters (e.g. from Mixamo), described by public/characters/characters.json.
 // Models and animation clips may be .fbx (as downloaded from Mixamo) or .glb. When the manifest or a
 // character entry is missing, callers fall back to the procedural figures.
-import { use, useEffect, useMemo, useRef } from 'react'
+import { Component, use, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
@@ -20,6 +20,8 @@ export interface CharacterSpec {
   height?: number
   /** extra rotation around Y (radians) if the model does not face +z */
   rotateY?: number
+  /** ground speed (m/s) the walk clip covers at normal playback, used to match steps to movement */
+  walkSpeed?: number
   /** animation state -> clip file (relative to /characters/), or "file.glb#clipName" for a named clip */
   animations: Partial<Record<AnimState, string>>
 }
@@ -56,14 +58,21 @@ function loadFile(file: string, gl: THREE.WebGLRenderer): Promise<Loaded> {
   return p
 }
 
-/** Removes horizontal root motion so clips play in place (the game moves the character itself). */
-function inPlace(clip: THREE.AnimationClip) {
+/**
+ * Removes horizontal root motion so clips play in place (the game moves the character itself): the hips
+ * keep the horizontal position they have in the rest pose of `skeleton` (the file the clip came from), so
+ * a clip that starts off-centre (e.g. Mixamo's "Praying" starts 30 cm back) does not shift the character.
+ * FBXLoader and glTF exports of Mixamo rigs name the root bone "mixamorigHips" (the ":" of
+ * "mixamorig:Hips" is stripped by PropertyBinding.sanitizeNodeName), so the track is "mixamorigHips.position".
+ */
+function inPlace(clip: THREE.AnimationClip, skeleton: THREE.Object3D) {
   const c = clip.clone()
   for (const t of c.tracks) {
     if (!/hips\.position$/i.test(t.name)) continue
     const v = t.values
-    const x0 = v[0]
-    const z0 = v[2]
+    const rest = skeleton.getObjectByName(THREE.PropertyBinding.parseTrackName(t.name).nodeName)?.position
+    const x0 = rest ? rest.x : v[0]
+    const z0 = rest ? rest.z : v[2]
     for (let i = 0; i < v.length; i += 3) {
       v[i] = x0
       v[i + 2] = z0
@@ -72,21 +81,87 @@ function inPlace(clip: THREE.AnimationClip) {
   return c
 }
 
-const assetCache = new Map<string, Promise<{ scene: THREE.Object3D; clips: Partial<Record<AnimState, THREE.AnimationClip>> }>>()
+const restQuat = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion())
 
+/**
+ * Converts a clip made for the skeleton in `src` to the skeleton of the model `dst`, bone by bone (by
+ * name). Both skeletons must share the rest pose (T-pose) but their bones may have different local
+ * axes, e.g. a Mixamo FBX clip on a model that went through Blender or another converter. With
+ * C = srcRestWorld^-1 * dstRestWorld per bone, the target local rotation is C(parent)^-1 * local * C(bone);
+ * for an identical skeleton C is the identity and the clip is unchanged. Hips positions are rotated the
+ * same way and scaled by the ratio of the two rest hip heights.
+ */
+function retarget(clip: THREE.AnimationClip, src: THREE.Object3D, dst: THREE.Object3D) {
+  src.updateMatrixWorld(true)
+  dst.updateMatrixWorld(true)
+  const conv = new Map<string, { bone: THREE.Quaternion; parentInv: THREE.Quaternion; scale: number } | null>()
+  const lookup = (name: string) => {
+    if (!conv.has(name)) {
+      const a = src.getObjectByName(name)
+      const b = dst.getObjectByName(name)
+      if (!a || !b || !a.parent || !b.parent) conv.set(name, null)
+      else {
+        const bone = restQuat(a).invert().multiply(restQuat(b))
+        const parentInv = restQuat(a.parent).invert().multiply(restQuat(b.parent)).invert()
+        const scale = b.position.length() / (a.position.length() || 1)
+        conv.set(name, { bone, parentInv, scale })
+      }
+    }
+    return conv.get(name)
+  }
+  const q = new THREE.Quaternion()
+  const v = new THREE.Vector3()
+  const tracks: THREE.KeyframeTrack[] = []
+  for (const track of clip.tracks) {
+    const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(track.name)
+    const c = lookup(nodeName)
+    if (!c) continue // bone missing in the model
+    const t = track.clone()
+    const vals = t.values
+    if (propertyName === 'quaternion') {
+      for (let i = 0; i < vals.length; i += 4) {
+        q.fromArray(vals, i).premultiply(c.parentInv).multiply(c.bone).toArray(vals, i)
+      }
+    } else if (propertyName === 'position' && /hips$/i.test(nodeName)) {
+      for (let i = 0; i < vals.length; i += 3) {
+        v.fromArray(vals, i).applyQuaternion(c.parentInv).multiplyScalar(c.scale).toArray(vals, i)
+      }
+    } else continue // other bones keep the model's bone lengths and scale
+    tracks.push(t)
+  }
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks)
+}
+
+type Asset = { scene: THREE.Object3D; clips: Partial<Record<AnimState, THREE.AnimationClip>> }
+const assetCache = new Map<string, Promise<Asset | null>>()
+
+/** Loads a character and its clips; resolves to null when the model itself cannot be loaded. */
 function loadCharacter(spec: CharacterSpec, gl: THREE.WebGLRenderer) {
   const key = JSON.stringify(spec)
   let p = assetCache.get(key)
   if (!p) {
-    p = (async () => {
-      const model = await loadFile(spec.model, gl)
+    p = (async (): Promise<Asset | null> => {
+      let model: Loaded
+      try {
+        model = await loadFile(spec.model, gl)
+      } catch (err) {
+        // resolve rather than reject: an error thrown inside the canvas is reported as uncaught even when a boundary catches it
+        console.warn(`[characters] could not load the model ${spec.model}; using the procedural figure`, err)
+        return null
+      }
       const clips: Partial<Record<AnimState, THREE.AnimationClip>> = {}
       await Promise.all(
         Object.entries(spec.animations).map(async ([state, ref]) => {
           const [file, name] = ref!.split('#')
-          const src = file === spec.model ? model : await loadFile(file, gl)
-          const clip = name ? src.clips.find((c) => c.name === name) : src.clips[0]
-          if (clip) clips[state as AnimState] = inPlace(clip)
+          try {
+            const src = file === spec.model ? model : await loadFile(file, gl)
+            const clip = name ? src.clips.find((c) => c.name === name) : src.clips[0]
+            if (clip) clips[state as AnimState] = src === model ? inPlace(clip, src.scene) : retarget(inPlace(clip, src.scene), src.scene, model.scene)
+            else console.warn(`[characters] no clip ${name ?? '(first)'} in ${file}; "${state}" falls back`)
+          } catch (err) {
+            // a broken or missing clip only disables that state (it falls back to a related clip)
+            console.warn(`[characters] could not load ${file} for "${state}"; it falls back`, err)
+          }
         }),
       )
       return { scene: model.scene, clips }
@@ -96,16 +171,67 @@ function loadCharacter(spec: CharacterSpec, gl: THREE.WebGLRenderer) {
   return p
 }
 
-interface Props {
-  spec: CharacterSpec
-  /** called every frame: which state to show, and the playback speed for walking */
-  getState: () => { state: AnimState; speed?: number }
+/** Safety net: shows `fallback` (e.g. the procedural figure) if the character throws while rendering. */
+export class CharacterBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(err: unknown) {
+    console.warn('[characters] the character failed; using the procedural figure', err)
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
 }
 
-/** A skinned character driven by an AnimationMixer, cross-fading between states. */
-export function AnimatedCharacter({ spec, getState }: Props) {
+/**
+ * Looping states. The others are one-shot gestures that hold their last pose (e.g. kneeling down,
+ * throwing). `bow` loops: the game plays it for several prostrations in a row.
+ */
+/** Related clips to use when a state has none of its own (before falling back to idle). */
+const FALLBACK: Partial<Record<AnimState, AnimState[]>> = { ring: ['bow', 'pray'] }
+
+const LOOPING = new Set<AnimState>(['idle', 'walk', 'sit', 'talk', 'bow', 'sweep', 'read'])
+
+/** Default for CharacterSpec.walkSpeed: Mixamo's "Walking" clip on a 1.65 m character covers about 1.6 m/s. */
+const WALK_CLIP_SPEED = 1.6
+
+export interface CharacterState {
+  state: AnimState
+  /** ground speed in m/s while walking; the walk clip's playback rate follows it */
+  speed?: number
+  /** how long the state lasts in seconds, if known: clips are retimed to fit it */
+  duration?: number
+}
+
+/**
+ * Playback rate so a clip fits an action of `duration` seconds: one-shot clips are sped up (at most
+ * 2x) to finish in time, looping clips play a whole number of cycles. Endless states play at 1x.
+ */
+function fitTimeScale(clip: THREE.AnimationClip, loop: boolean, duration?: number) {
+  if (!duration || !Number.isFinite(duration) || clip.duration < 0.1) return 1
+  if (!loop) return THREE.MathUtils.clamp(clip.duration / duration, 1, 2)
+  const cycles = Math.max(1, Math.round(duration / clip.duration))
+  return THREE.MathUtils.clamp((clip.duration * cycles) / duration, 0.6, 1.6)
+}
+
+interface Props {
+  spec: CharacterSpec
+  /** called every frame: which state to show */
+  getState: () => CharacterState
+  /** shown instead when the model cannot be loaded */
+  fallback?: ReactNode
+}
+
+/** A skinned character driven by an AnimationMixer, cross-fading between states. Suspends while loading. */
+export function AnimatedCharacter({ spec, getState, fallback = null }: Props) {
   const gl = useThree((s) => s.gl)
   const asset = use(useMemo(() => loadCharacter(spec, gl), [spec, gl]))
+  return asset ? <SkinnedCharacter spec={spec} asset={asset} getState={getState} /> : fallback
+}
+
+function SkinnedCharacter({ spec, asset, getState }: { spec: CharacterSpec; asset: Asset; getState: () => CharacterState }) {
   const { object, scale } = useMemo(() => {
     const object = cloneSkinned(asset.scene)
     object.traverse((o) => {
@@ -128,7 +254,7 @@ export function AnimatedCharacter({ spec, getState }: Props) {
     for (const [state, clip] of Object.entries(asset.clips)) {
       const a = mixer.clipAction(clip!)
       // one-shot gestures hold their last pose until the state changes
-      if (['pray', 'bow', 'crouch', 'toss', 'ring'].includes(state)) {
+      if (!LOOPING.has(state as AnimState)) {
         a.setLoop(THREE.LoopOnce, 1)
         a.clampWhenFinished = true
       }
@@ -146,20 +272,23 @@ export function AnimatedCharacter({ spec, getState }: Props) {
   }, [mixer])
 
   useFrame((_, dt) => {
-    const { state, speed = 1 } = getState()
+    const { state, speed = 1, duration } = getState()
     // fall back to a related clip when the exact one was not supplied
-    const resolved: AnimState = actions[state] ? state : state === 'ring' && actions.pray ? 'pray' : state === 'walk' || !actions.idle ? state : 'idle'
+    const resolved: AnimState = actions[state] ? state : (FALLBACK[state]?.find((f) => actions[f]) ?? (state === 'walk' || !actions.idle ? state : 'idle'))
     if (resolved !== current.current) {
       const next = actions[resolved]
       const prev = current.current ? actions[current.current] : undefined
       if (next) {
+        // retime to the action's length, unless idle merely stands in for a missing clip
+        const timed = resolved === state || resolved !== 'idle'
+        next.timeScale = fitTimeScale(next.getClip(), next.loop !== THREE.LoopOnce, timed ? duration : undefined)
         next.reset().fadeIn(0.25).play()
         prev?.fadeOut(0.25)
       }
       current.current = resolved
     }
     const walk = actions.walk
-    if (walk) walk.timeScale = resolved === 'walk' ? THREE.MathUtils.clamp(speed, 0.4, 1.6) : 1
+    if (walk) walk.timeScale = resolved === 'walk' ? THREE.MathUtils.clamp(speed / (spec.walkSpeed ?? WALK_CLIP_SPEED), 0.4, 2) : 1
     mixer.update(dt)
   })
 
