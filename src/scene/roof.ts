@@ -73,5 +73,26 @@ export function createRoofGeometry({ width, depth, height, lift = 0.8, ridge = 0
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   g.setIndex(idx)
   g.computeVertexNormals()
-  return { geometry: g, ridgeHalf: ra, eaveHalf: [a, b] as const, corners: corners.map(([x, z]) => [x * 1.08, lift, z * 1.08] as const) }
+
+  // columns that run exactly through the four corners: the hip lines
+  const cornerCols: number[] = []
+  perim.forEach((p, i) => {
+    if (i < cols - 1 && corners.some(([x, z]) => Math.abs(p.x - x) < 1e-6 && Math.abs(p.z - z) < 1e-6)) cornerCols.push(i)
+  })
+  const point = (r: number, c: number) => new THREE.Vector3(pos[(r * cols + c) * 3], pos[(r * cols + c) * 3 + 1], pos[(r * cols + c) * 3 + 2])
+  return {
+    geometry: g,
+    ridgeHalf: ra,
+    eaveHalf: [a, b] as const,
+    corners: corners.map(([x, z]) => [x * 1.08, lift, z * 1.08] as const),
+    rows,
+    cols,
+    cornerCols,
+    perimeterLength: s,
+    point,
+    /** distance along the eave of each column, in metres */
+    colS: perim.map((p) => p.s),
+  }
 }
+
+export type RoofShape = ReturnType<typeof createRoofGeometry>

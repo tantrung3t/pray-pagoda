@@ -32,6 +32,7 @@ export const M = {
   wall: pbr('plaster', { tint: '#d1a456', detail: 0.85, scale: 2.6, normalScale: 0.8 }),
   grass: pbr('grass', { scale: 3.2, tint: '#d6e0c6', ao: 0.6 }),
   ground: pbr('ground', { scale: 3, ao: 0.6 }),
+  floor: pbr('tiles', { scale: 1.2, tint: '#8a4a32', normalScale: 0.8, roughness: 0.75 }),
   courtyard: pbr('tiles', { scale: 2.4, tint: '#c4b2a0', normalScale: 1.2 }),
   path: pbr('paving', { scale: 1.8, normalScale: 1.2 }),
   ash: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 1 }),
@@ -59,6 +60,30 @@ export function plaqueTexture(text: string, w = 512, h = 128) {
       g.textAlign = 'center'
       g.textBaseline = 'middle'
       g.fillText(text, w / 2, h / 2 + 4)
+    },
+    false,
+  )
+}
+
+/** Vertical board texture: one word per line, top to bottom. */
+export function verticalTexture(text: string, w = 96, h = 768) {
+  return canvasTexture(
+    w,
+    h,
+    (g) => {
+      g.fillStyle = '#5a140e'
+      g.fillRect(0, 0, w, h)
+      g.strokeStyle = '#d2a645'
+      g.lineWidth = 6
+      g.strokeRect(6, 6, w - 12, h - 12)
+      g.fillStyle = '#ecc860'
+      const words = text.split(/\s+/)
+      const size = Math.min(w * 0.42, (h - 40) / words.length / 1.35)
+      g.font = `600 ${Math.floor(size)}px "Noto Serif", Georgia, serif`
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      const step = (h - 40) / words.length
+      words.forEach((word, i) => g.fillText(word, w / 2, 20 + step * (i + 0.5), w - 16))
     },
     false,
   )

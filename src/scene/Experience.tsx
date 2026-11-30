@@ -4,7 +4,7 @@ import { TintEffect } from './TintEffect'
 import { ToneMappingMode } from 'postprocessing'
 import { useStore } from '../store'
 import { QUALITY } from '../lib/quality'
-import { MainHall, Gate, BoundaryWall } from './Architecture'
+import { MainHall, Gate, BoundaryWall, StoneLantern } from './Architecture'
 import { Altar } from './Altar'
 import { IncenseBurner } from './IncenseBurner'
 import { LotusPond } from './LotusPond'
@@ -67,6 +67,9 @@ export function Experience() {
           <Altar position={[0, 0, -3.2]} />
         </MainHall>
         <Gate position={[0, 0, 17]} />
+        {/* stone lanterns along the approach and the courtyard */}
+        {[21, 26, 31, 36].flatMap((z) => [-2.4, 2.4].map((x) => <StoneLantern key={`a${x}${z}`} position={[x, 0, z]} />))}
+        {[13.5, 4, -4].flatMap((z) => [-7.2, 7.2].map((x) => <StoneLantern key={`c${x}${z}`} position={[x, 0, z]} />))}
       </StaticMerge>
       <IncenseBurner position={[0, 0, -1.5]} />
       <StaticMerge>
@@ -109,9 +112,9 @@ export function Experience() {
               if (p) (p as { configuration: { gammaCorrection: boolean } }).configuration.gammaCorrection = false
             }}
             halfRes={q.ao === 'half'}
-            aoRadius={1.6}
-            distanceFalloff={1.2}
-            intensity={2.4}
+            aoRadius={0.9}
+            distanceFalloff={1}
+            intensity={1.4}
             quality={q.ao === 'full' ? 'high' : 'medium'}
           />
         ) : (

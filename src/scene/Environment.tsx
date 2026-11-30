@@ -108,7 +108,12 @@ export function DayNightEnvironment() {
     const envSky = configureSky(new Sky())
     const envScene = new THREE.Scene()
     envScene.add(envSky)
-    return { envSky, envScene, pmrem: new THREE.PMREMGenerator(gl), rt: null as THREE.WebGLRenderTarget | null, last: new THREE.Vector3(9, 9, 9), lastTime: -1 }
+    // the ground below the horizon bounces sunlight back up into shaded verandas and eaves
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(5000, 32), new THREE.MeshBasicMaterial({ color: '#000000', side: THREE.DoubleSide }))
+    ground.rotation.x = -Math.PI / 2
+    ground.position.y = -2
+    envScene.add(ground)
+    return { envSky, envScene, ground, pmrem: new THREE.PMREMGenerator(gl), rt: null as THREE.WebGLRenderTarget | null, last: new THREE.Vector3(9, 9, 9), lastTime: -1 }
   }, [gl])
   useEffect(
     () => () => {
@@ -152,12 +157,16 @@ export function DayNightEnvironment() {
     if (env.last.distanceToSquared(skySun) > 0.0004 && nowS - env.lastTime > 0.5) {
       env.last.copy(skySun)
       env.lastTime = nowS
+      // bounce light: warm earth tone, as bright as the sun is high
+      const sunUp = THREE.MathUtils.clamp(skySun.y * 1.6, 0, 1)
+      ;(env.ground.material as THREE.MeshBasicMaterial).color.setRGB(0.55, 0.45, 0.32).multiplyScalar(0.05 + sunUp * 1.4)
       const rt = env.pmrem.fromScene(env.envScene, 0, 0.1, 2000)
       env.rt?.dispose()
       env.rt = rt
       scene.environment = rt.texture
     }
-    scene.environmentIntensity = THREE.MathUtils.lerp(0.32, 0.2, world.night)
+    // the sky model outputs low-dynamic-range values, so its light is boosted to a natural sun:sky ratio
+    scene.environmentIntensity = THREE.MathUtils.lerp(1.0, 0.3, world.night)
 
     sample(h, 1, uniforms.uZenith.value)
     sample(h, 2, uniforms.uHorizon.value)
@@ -181,9 +190,10 @@ export function DayNightEnvironment() {
       s.intensity = night ? 0.8 * world.night : intensity * 0.7
     }
     if (hemi.current) {
-      hemi.current.color.set('#bcd2ff')
-      hemi.current.groundColor.set('#2a2418')
-      hemi.current.intensity = 0.15 + world.night * 0.35
+      // daytime fill: cool skylight from above, warm light bounced off the courtyard from below
+      hemi.current.color.set('#cfdcf2')
+      hemi.current.groundColor.set('#b08860').lerp(tmpA.set('#1a1814'), world.night)
+      hemi.current.intensity = THREE.MathUtils.lerp(0.75, 0.45, world.night)
     }
     if (moonMat.current) moonMat.current.opacity = world.night
   })
@@ -207,10 +217,10 @@ export function DayNightEnvironment() {
         target={sunTarget}
         castShadow
         shadow-mapSize={[shadowSize, shadowSize]}
-        shadow-camera-left={-24}
-        shadow-camera-right={24}
-        shadow-camera-top={24}
-        shadow-camera-bottom={-24}
+        shadow-camera-left={-40}
+        shadow-camera-right={40}
+        shadow-camera-top={40}
+        shadow-camera-bottom={-40}
         shadow-camera-near={1}
         shadow-camera-far={140}
         shadow-bias={-0.0004}
