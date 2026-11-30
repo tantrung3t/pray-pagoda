@@ -62,27 +62,92 @@ const nightFrag = /* glsl */ `
   void main(){
     vec3 d = normalize(vDir);
     float h = d.y;
-    vec3 col = mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.5));
+    vec3 col = mix(uHorizon, uZenith, sqrt(clamp(h, 0.0, 1.0)));
     vec3 cell = floor(d * 300.0);
     float s = hash(cell);
     float star = step(0.9968, s) * smoothstep(0.02, 0.25, h) * (0.55 + 0.45 * sin(uTime * (1.0 + s * 3.0) + s * 50.0));
     col += vec3(star) * 1.6;
     float md = max(dot(d, uMoon), 0.0);
     col += vec3(0.45, 0.55, 0.85) * (pow(md, 40.0) * 0.35 + pow(md, 6.0) * 0.06);
-    gl_FragColor = vec4(col, uNight);
+    // this layer is blended over the day sky with alpha uNight; a NaN would survive even alpha 0
+    if (any(isnan(col)) || any(isinf(col))) col = vec3(0.0);
+    gl_FragColor = vec4(col, clamp(uNight, 0.0, 1.0));
     #include <colorspace_fragment>
   }
 `
 
 export const MOON_DIR = new THREE.Vector3(-0.45, 0.55, -0.7).normalize()
 
-function configureSky(sky: Sky) {
+/**
+ * Shader patches that keep three.js's Sky free of NaN/Inf. Several of its operations can leave their
+ * mathematical domain by a rounding error on real GPUs (acos of a normalized component slightly above
+ * 1, pow of a base that is 0 or slightly negative, a division by a near-zero elevation), and a single
+ * NaN pixel spreads through the PMREM blur into all lighting, or through the bloom blur on screen.
+ * Each entry is [exact substring in Sky.js, replacement]; a missing substring is reported so a three.js
+ * upgrade cannot silently disable the fix.
+ */
+const SKY_VERTEX_PATCHES: [string, string][] = [
+  // a zero-length sun position would make normalize() return NaN
+  ['vSunDirection = normalize( sunPosition );', 'vSunDirection = normalize( sunPosition + vec3( 0.0, 1e-6, 0.0 ) );'],
+]
+const SKY_FRAGMENT_PATCHES: [string, string][] = [
+  ['pow( cosTheta, 2.0 )', '( cosTheta * cosTheta )'],
+  ['float g2 = pow( g, 2.0 );', 'float g2 = g * g;'],
+  ['pow( 1.0 - 2.0 * g * cosTheta + g2, 1.5 )', 'pow( max( 1.0 - 2.0 * g * cosTheta + g2, 1e-4 ), 1.5 )'],
+  ['acos( max( 0.0, direction.y ) )', 'acos( clamp( direction.y, 0.0, 1.0 ) )'],
+  ['pow( 93.885 - ( ( zenithAngle * 180.0 ) / pi ), -1.253 )', 'pow( max( 93.885 - ( ( zenithAngle * 180.0 ) / pi ), 1.0 ), -1.253 )'],
+  [
+    'vec3 Lin = pow( vSunE * ( ( betaRTheta + betaMTheta ) / ( vBetaR + vBetaM ) ) * ( 1.0 - Fex ), vec3( 1.5 ) );',
+    'vec3 Lin = pow( max( vSunE * ( ( betaRTheta + betaMTheta ) / max( vBetaR + vBetaM, vec3( 1e-12 ) ) ) * ( 1.0 - Fex ), vec3( 0.0 ) ), vec3( 1.5 ) );',
+  ],
+  [
+    'pow( vSunE * ( ( betaRTheta + betaMTheta ) / ( vBetaR + vBetaM ) ) * Fex, vec3( 1.0 / 2.0 ) ), clamp( pow( 1.0 - vSunDirection.y, 5.0 ), 0.0, 1.0 ) )',
+    'sqrt( max( vSunE * ( ( betaRTheta + betaMTheta ) / max( vBetaR + vBetaM, vec3( 1e-12 ) ) ) * Fex, vec3( 0.0 ) ) ), clamp( pow( max( 1.0 - vSunDirection.y, 0.0 ), 5.0 ), 0.0, 1.0 ) )',
+  ],
+  ['float theta = acos( direction.y );', 'float theta = acos( clamp( direction.y, -1.0, 1.0 ) );'],
+  // just above the horizon the cloud-plane projection overflows to Inf (the clouds are faded out there anyway)
+  ['direction.xz / ( direction.y * elevation )', 'direction.xz / ( max( direction.y, 1e-3 ) * elevation )'],
+  ['pow( 1.49 - cosTheta * 1.4, 1.5 )', 'pow( max( 1.49 - cosTheta * 1.4, 1e-3 ), 1.5 )'],
+]
+const SKY_OUTPUT = 'gl_FragColor = vec4( texColor, 1.0 );'
+
+function patchShader(source: string, patches: [string, string][], stage: string) {
+  for (const [from, to] of patches) {
+    if (!source.includes(from)) {
+      const msg = `Sky ${stage} shader patch not applied, substring not found: ${from}`
+      if (import.meta.env.DEV) throw new Error(msg)
+      console.warn(msg)
+      continue
+    }
+    source = source.split(from).join(to)
+  }
+  return source
+}
+
+function configureSky(sky: Sky, maxRadiance: number) {
   const u = sky.material.uniforms
   u.turbidity.value = 2.2
   u.rayleigh.value = 1.8
   u.mieCoefficient.value = 0.004
   u.mieDirectionalG.value = 0.82
   sky.scale.setScalar(1000)
+  const max = maxRadiance.toFixed(1)
+  sky.material.onBeforeCompile = (shader) => {
+    shader.vertexShader = patchShader(shader.vertexShader, SKY_VERTEX_PATCHES, 'vertex')
+    shader.fragmentShader = patchShader(
+      shader.fragmentShader,
+      [
+        ...SKY_FRAGMENT_PATCHES,
+        // last line of defence: no NaN/Inf and no radiance beyond what half-float targets hold safely
+        [
+          SKY_OUTPUT,
+          `if ( any( isnan( texColor ) ) || any( isinf( texColor ) ) ) texColor = vec3( 0.0 );\n\t\t\ttexColor = clamp( texColor, 0.0, ${max} );\n\t\t\t${SKY_OUTPUT}`,
+        ],
+      ],
+      'fragment',
+    )
+  }
+  sky.material.customProgramCacheKey = () => `sky-sanitized-${max}`
   return sky
 }
 
@@ -103,9 +168,10 @@ export function DayNightEnvironment() {
   const fog = useMemo(() => new THREE.FogExp2('#c4dcf0', 0.0075), [])
   scene.fog = fog
 
-  const sky = useMemo(() => configureSky(new Sky()), [])
+  // the visible sky keeps its bright sun disc for bloom, capped well below the half-float maximum
+  const sky = useMemo(() => configureSky(new Sky(), 16384), [])
   const env = useMemo(() => {
-    const envSky = configureSky(new Sky())
+    const envSky = configureSky(new Sky(), 64)
     // The environment map lights and is reflected by every material. The sun disc (and its tight
     // forward-scattering halo) is thousands of times brighter than the rest of the sky: on GPUs with
     // half-float render targets it shows up as white sparkles on leaves, roof edges and hair. Direct
@@ -159,7 +225,8 @@ export function DayNightEnvironment() {
     updateWorld(h)
 
     // physical sky follows the sun; keep it a little below the horizon at night
-    skySun.copy(world.sunDir)
+    // (a non-finite sun direction would poison the sky and, through the environment map, all lighting)
+    if (Number.isFinite(world.sunDir.x) && Number.isFinite(world.sunDir.y) && Number.isFinite(world.sunDir.z)) skySun.copy(world.sunDir)
     sky.material.uniforms.sunPosition.value.copy(skySun)
     env.envSky.material.uniforms.sunPosition.value.copy(skySun)
 
@@ -169,7 +236,7 @@ export function DayNightEnvironment() {
       env.last.copy(skySun)
       env.lastTime = nowS
       // bounce light: warm earth tone, as bright as the sun is high
-      const sunUp = THREE.MathUtils.clamp(skySun.y * 1.6, 0, 1)
+      const sunUp = Number.isFinite(skySun.y) ? THREE.MathUtils.clamp(skySun.y * 1.6, 0, 1) : 0
       ;(env.ground.material as THREE.MeshBasicMaterial).color.setRGB(0.55, 0.45, 0.32).multiplyScalar(0.05 + sunUp * 0.8)
       const rt = env.pmrem.fromScene(env.envScene, 0, 0.1, 2000)
       env.rt?.dispose()
