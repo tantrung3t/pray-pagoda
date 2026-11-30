@@ -1,7 +1,7 @@
 # Model credits
 
 All models in this folder come from [Poly Haven](https://polyhaven.com) and are licensed **CC0 1.0** (public domain).
-They were simplified and compressed (meshopt geometry, KTX2 textures; normal maps and small props at 512 px); the jacaranda's leaf cards were thinned.
+They were simplified and compressed (meshopt geometry, KTX2 textures; normal maps and small props at 512 px). The jacaranda's millions of individual leaflets were replaced by large crossed foliage cards textured with leaf clusters composed from its own leaf atlas.
 
 | File | Poly Haven asset |
 |---|---|
