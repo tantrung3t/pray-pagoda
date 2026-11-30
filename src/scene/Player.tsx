@@ -142,6 +142,7 @@ export function Player() {
     if (kx || kz) {
       if (player.action !== 'none') clearAction()
       player.target = null
+      player.waypoints = []
       camera.getWorldDirection(camDir)
       camDir.y = 0
       camDir.normalize()
@@ -155,7 +156,10 @@ export function Player() {
       const dx = player.target.x - player.pos.x
       const dz = player.target.z - player.pos.z
       const d = Math.hypot(dx, dz)
-      if (d < 0.08) {
+      if (player.waypoints.length && d < 0.3) {
+        // corner of the path reached: head for the next one without stopping
+        player.target = player.waypoints.shift()!
+      } else if (d < 0.08) {
         const done = player.onArrive
         player.target = null
         player.onArrive = null
@@ -210,6 +214,7 @@ export function Player() {
           s.stuck = progress > 0.2 ? 0 : s.stuck + dt
           if (s.stuck > 0.5 && player.target) {
             player.target = null
+            player.waypoints = []
             player.onArrive = null
             s.stuck = 0
           }

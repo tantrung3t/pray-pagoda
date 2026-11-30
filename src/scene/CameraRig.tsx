@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import { player } from '../lib/player'
+import { player, walkTo } from '../lib/player'
 import { HALL } from '../lib/layout'
 import { useStore } from '../store'
 
@@ -25,6 +25,7 @@ export function CameraRig() {
     if (!import.meta.env.DEV) return
     const w = window as unknown as Record<string, unknown>
     w.__player = player
+    w.__walkTo = walkTo
     w.__gl = gl
     w.__scene = scene
     // place the camera freely (stops following the player until the page reloads)

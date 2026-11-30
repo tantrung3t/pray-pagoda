@@ -1,5 +1,6 @@
 // Mutable state of the player character, updated every frame outside React.
 import * as THREE from 'three'
+import { findPath } from './pathfinding'
 
 export type PlayerAction = 'none' | 'pray' | 'bow' | 'sit' | 'crouch' | 'toss' | 'ring'
 
@@ -8,6 +9,8 @@ export const player = {
   /** facing angle around Y; 0 = +z, PI = -z */
   yaw: Math.PI,
   target: null as THREE.Vector3 | null,
+  /** remaining corners of the current path after `target` */
+  waypoints: [] as THREE.Vector3[],
   /** yaw to turn to once the walk target is reached */
   arriveYaw: null as number | null,
   onArrive: null as (() => void) | null,
@@ -23,13 +26,25 @@ export const now = () => performance.now() / 1000
 
 export function walkTo(x: number, z: number, opts: { yaw?: number; onArrive?: () => void } = {}) {
   if (player.action === 'sit') clearAction()
-  player.target = new THREE.Vector3(x, 0, z)
+  // follow the navigation mesh around obstacles; fall back to a straight line
+  const path = findPath(player.pos, new THREE.Vector3(x, player.pos.y, z))
+  if (path && path.length) {
+    // keep the exact requested end point (the mesh is shrunk by the walker's radius)
+    const last = path[path.length - 1]
+    if (Math.hypot(last.x - x, last.z - z) < 0.6) last.set(x, last.y, z)
+    player.target = path[0]
+    player.waypoints = path.slice(1)
+  } else {
+    player.target = new THREE.Vector3(x, 0, z)
+    player.waypoints = []
+  }
   player.arriveYaw = opts.yaw ?? null
   player.onArrive = opts.onArrive ?? null
 }
 
 export function stopWalking() {
   player.target = null
+  player.waypoints = []
   player.onArrive = null
   player.arriveYaw = null
 }
