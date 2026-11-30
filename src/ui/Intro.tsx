@@ -10,6 +10,7 @@ export function Intro() {
   const enter = useStore((s) => s.enter)
   const sound = useStore((s) => s.sound)
   const music = useStore((s) => s.music)
+  const ready = useStore((s) => s.sceneReady)
   const lunar = useMemo(() => solarToLunar(new Date()), [])
   const occasion = lunarOccasion(lunar)
 
@@ -34,8 +35,8 @@ export function Intro() {
           {lunarLabel(lunar)}
           {occasion && <span className="badge">{occasion}</span>}
         </p>
-        <button className="btn-primary" onClick={onEnter}>
-          Bước vào chùa
+        <button className="btn-primary" onClick={onEnter} disabled={!ready}>
+          {ready ? 'Bước vào chùa' : 'Đang chuẩn bị chùa…'}
         </button>
         <p className="intro-hint">Nên dùng tai nghe để nghe tiếng chuông, tiếng mõ và tiếng gió</p>
       </div>

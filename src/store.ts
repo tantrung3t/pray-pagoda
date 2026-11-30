@@ -48,6 +48,8 @@ type Panel = null | 'incense' | 'sutra' | 'lantern' | 'wish'
 
 interface State {
   entered: boolean
+  /** the 3D scene and its assets have finished loading */
+  sceneReady: boolean
   sound: boolean
   music: boolean
   quality: Quality
@@ -66,6 +68,7 @@ interface State {
   toast: string | null
 
   enter: () => void
+  setSceneReady: (on: boolean) => void
   setSound: (on: boolean) => void
   setMusic: (on: boolean) => void
   setQuality: (q: Quality) => void
@@ -88,6 +91,7 @@ export const useStore = create<State>()(
   persist(
     (set, get) => ({
       entered: false,
+      sceneReady: false,
       sound: true,
       music: true,
       quality: defaultQuality(),
@@ -104,6 +108,7 @@ export const useStore = create<State>()(
       toast: null,
 
       enter: () => set({ entered: true }),
+      setSceneReady: (sceneReady) => set({ sceneReady }),
       setSound: (sound) => set({ sound }),
       setMusic: (music) => set({ music }),
       setQuality: (quality) => set({ quality }),

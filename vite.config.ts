@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
-  // three.js + R3F is ~1.3MB (375KB gzipped), acceptable for the MVP
-  build: { chunkSizeWarningLimit: 1600 },
+  build: {
+    // the physics engine embeds its WebAssembly (~2 MB), so its chunk is large by design
+    chunkSizeWarningLimit: 2600,
+    // the 3D scene is loaded through a dynamic import (App.tsx), so Vite puts it in its own chunk
+  },
 })
