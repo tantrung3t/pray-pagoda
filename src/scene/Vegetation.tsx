@@ -29,9 +29,8 @@ function useModel(name: ModelName) {
           mat.alphaTest = 0.45
           mat.depthWrite = true
           mat.side = THREE.DoubleSide
-          // thin leaves let light through; brighten them so backlit canopies are not black
-          mat.color.multiplyScalar(1.35)
-          mat.envMapIntensity = 1.8
+          // thin leaves let light through; brighten them slightly so backlit canopies are not black
+          mat.color.multiplyScalar(1.15)
         }
       }
     })

@@ -106,6 +106,12 @@ export function DayNightEnvironment() {
   const sky = useMemo(() => configureSky(new Sky()), [])
   const env = useMemo(() => {
     const envSky = configureSky(new Sky())
+    // The environment map lights and is reflected by every material. The sun disc (and its tight
+    // forward-scattering halo) is thousands of times brighter than the rest of the sky: on GPUs with
+    // half-float render targets it shows up as white sparkles on leaves, roof edges and hair. Direct
+    // sunlight already comes from the directional light, so leave the sun out of this copy of the sky.
+    envSky.material.uniforms.showSunDisc.value = 0
+    envSky.material.uniforms.mieCoefficient.value = 0.0008
     const envScene = new THREE.Scene()
     envScene.add(envSky)
     // the ground below the horizon bounces sunlight back up into shaded verandas and eaves

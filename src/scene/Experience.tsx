@@ -60,6 +60,12 @@ const UNDERGROWTH: { name: ModelName; x: number; z: number; s: number }[] = (() 
   return out
 })()
 
+/**
+ * Post effects switched off from the URL, for diagnosing rendering problems on a particular device:
+ * ?off=ao,bloom,grade,smaa,vignette (any subset).
+ */
+const OFF = new Set((new URLSearchParams(location.search).get('off') ?? '').split(',').map((x) => x.trim()))
+
 export function Experience() {
   const quality = useStore((s) => s.quality)
   const q = QUALITY[quality]
@@ -121,7 +127,7 @@ export function Experience() {
 
       {/* ambient occlusion, bloom on bright lights, filmic AgX tone mapping and SMAA anti-aliasing */}
       <EffectComposer multisampling={0} key={`${quality}-${g.label}`}>
-        {q.ao !== 'off' ? (
+        {q.ao !== 'off' && !OFF.has('ao') ? (
           <N8AO
             halfRes={q.ao === 'half'}
             aoRadius={0.9}
@@ -132,13 +138,13 @@ export function Experience() {
         ) : (
           <></>
         )}
-        {q.bloom ? <Bloom mipmapBlur intensity={0.55} luminanceThreshold={1.6} luminanceSmoothing={0.4} /> : <></>}
+        {q.bloom && !OFF.has('bloom') ? <Bloom mipmapBlur intensity={0.55} luminanceThreshold={1.6} luminanceSmoothing={0.4} /> : <></>}
         <ToneMapping mode={g.toneMapping === 'neutral' ? ToneMappingMode.NEUTRAL : ToneMappingMode.ACES_FILMIC} />
-        <BrightnessContrast brightness={g.brightness} contrast={g.contrast} />
-        <HueSaturation saturation={g.saturation} />
-        <TintEffect tint={g.tint} />
-        <SMAA />
-        <Vignette offset={0.3} darkness={0.42} />
+        {!OFF.has('grade') ? <BrightnessContrast brightness={g.brightness} contrast={g.contrast} /> : <></>}
+        {!OFF.has('grade') ? <HueSaturation saturation={g.saturation} /> : <></>}
+        {!OFF.has('grade') ? <TintEffect tint={g.tint} /> : <></>}
+        {!OFF.has('smaa') ? <SMAA /> : <></>}
+        {!OFF.has('vignette') ? <Vignette offset={0.3} darkness={0.42} /> : <></>}
       </EffectComposer>
     </>
   )
