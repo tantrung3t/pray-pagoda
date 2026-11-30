@@ -9,3 +9,9 @@
 
 - Commit locally after each completed, verified change.
 - Never `git push` unless the user explicitly asks to push. Pushing triggers an automatic Cloudflare deploy.
+
+# Working style
+
+- Delegate every implementation task to a background agent, so the conversation with the user is never
+  blocked. The main session stays available for questions, reviews the agent's result (typecheck, build,
+  screenshots) and reports back. Quick answers and small lookups are done directly.
