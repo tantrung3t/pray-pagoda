@@ -2,6 +2,17 @@ import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, T
 import { GRADES, gradeOverride } from '../lib/grade'
 import { TintEffect } from './TintEffect'
 import { ToneMappingMode } from 'postprocessing'
+import { N8AOPostPass } from 'n8ao'
+
+// N8AO encodes its output to sRGB by default ("gammaCorrection"), which is only right when it is the
+// last pass. Here tone mapping and grading come after it, so it must output linear colour, otherwise
+// the image is gamma-corrected twice and looks washed out. Enforce it inside the pass itself, because
+// the React wrapper offers no prop for it.
+const renderAO = N8AOPostPass.prototype.render
+N8AOPostPass.prototype.render = function (this: { configuration: { gammaCorrection: boolean } }, ...args: Parameters<typeof renderAO>) {
+  if (this.configuration.gammaCorrection) this.configuration.gammaCorrection = false
+  return renderAO.apply(this, args)
+}
 import { useStore } from '../store'
 import { QUALITY } from '../lib/quality'
 import { MainHall, Gate, BoundaryWall, StoneLantern } from './Architecture'
@@ -112,10 +123,6 @@ export function Experience() {
       <EffectComposer multisampling={0} key={`${quality}-${g.label}`}>
         {q.ao !== 'off' ? (
           <N8AO
-            ref={(p: unknown) => {
-              // tone mapping comes later in the chain, so the AO pass must output linear colour
-              if (p) (p as { configuration: { gammaCorrection: boolean } }).configuration.gammaCorrection = false
-            }}
             halfRes={q.ao === 'half'}
             aoRadius={0.9}
             distanceFalloff={1}

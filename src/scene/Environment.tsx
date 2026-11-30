@@ -115,13 +115,18 @@ export function DayNightEnvironment() {
     envScene.add(ground)
     return { envSky, envScene, ground, pmrem: new THREE.PMREMGenerator(gl), rt: null as THREE.WebGLRenderTarget | null, last: new THREE.Vector3(9, 9, 9), lastTime: -1 }
   }, [gl])
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // force a fresh environment map after (re)mounting: React StrictMode unmounts once in
+    // development, and the cleanup below would otherwise leave the scene without sky lighting
+    env.last.set(9, 9, 9)
+    env.lastTime = -1
+    return () => {
       env.rt?.dispose()
+      env.rt = null
+      scene.environment = null
       env.pmrem.dispose()
-    },
-    [env],
-  )
+    }
+  }, [env, scene])
 
   const uniforms = useMemo(
     () => ({
@@ -159,14 +164,14 @@ export function DayNightEnvironment() {
       env.lastTime = nowS
       // bounce light: warm earth tone, as bright as the sun is high
       const sunUp = THREE.MathUtils.clamp(skySun.y * 1.6, 0, 1)
-      ;(env.ground.material as THREE.MeshBasicMaterial).color.setRGB(0.55, 0.45, 0.32).multiplyScalar(0.05 + sunUp * 1.4)
+      ;(env.ground.material as THREE.MeshBasicMaterial).color.setRGB(0.55, 0.45, 0.32).multiplyScalar(0.05 + sunUp * 0.8)
       const rt = env.pmrem.fromScene(env.envScene, 0, 0.1, 2000)
       env.rt?.dispose()
       env.rt = rt
       scene.environment = rt.texture
     }
     // the sky model outputs low-dynamic-range values, so its light is boosted to a natural sun:sky ratio
-    scene.environmentIntensity = THREE.MathUtils.lerp(1.0, 0.3, world.night)
+    scene.environmentIntensity = THREE.MathUtils.lerp(0.2, 0.12, world.night)
 
     sample(h, 1, uniforms.uZenith.value)
     sample(h, 2, uniforms.uHorizon.value)
@@ -187,13 +192,13 @@ export function DayNightEnvironment() {
       sunTarget.position.copy(player.pos)
       s.position.copy(player.pos).addScaledVector(dir, 60)
       s.color.copy(night ? tmpA.set('#9fb4ff') : sunColor)
-      s.intensity = night ? 0.8 * world.night : intensity * 0.7
+      s.intensity = night ? 0.8 * world.night : intensity * 1.05
     }
     if (hemi.current) {
       // daytime fill: cool skylight from above, warm light bounced off the courtyard from below
       hemi.current.color.set('#cfdcf2')
       hemi.current.groundColor.set('#b08860').lerp(tmpA.set('#1a1814'), world.night)
-      hemi.current.intensity = THREE.MathUtils.lerp(0.75, 0.45, world.night)
+      hemi.current.intensity = THREE.MathUtils.lerp(0.2, 0.35, world.night)
     }
     if (moonMat.current) moonMat.current.opacity = world.night
   })

@@ -28,7 +28,7 @@ export const M = {
   gold: new THREE.MeshStandardMaterial({ color: '#d2a645', metalness: 1, roughness: 0.28 }),
   bronze: new THREE.MeshStandardMaterial({ color: '#7a5a32', metalness: 1, roughness: 0.38 }),
   stone: pbr('stonewall', { scale: 1.6, tint: '#d9d2c6' }),
-  stonePlain: pbr('rock', { scale: 1.3, tint: '#c8c2b6', detail: 0.5 }),
+  stonePlain: pbr('rock', { scale: 1.3, tint: '#b8ab98', detail: 0.5 }),
   wall: pbr('plaster', { tint: '#d1a456', detail: 0.85, scale: 2.6, normalScale: 0.8 }),
   grass: pbr('grass', { scale: 3.2, tint: '#d6e0c6', ao: 0.6 }),
   ground: pbr('ground', { scale: 3, ao: 0.6 }),
