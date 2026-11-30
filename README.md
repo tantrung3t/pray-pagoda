@@ -74,4 +74,4 @@ src/
   ui/                  intro screen, HUD (context prompt, quick travel), activity panels
 ```
 
-All models are currently procedural geometry; the next step is replacing them with `.glb` models made in Blender.
+Characters can use rigged Mixamo models and animations: see [docs/CHARACTERS.md](docs/CHARACTERS.md). Without them the procedural figures are used.

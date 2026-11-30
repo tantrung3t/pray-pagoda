@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Monk, newRig } from './npc/Monk'
 import { heldKeys, joystick, now, player, clearAction } from '../lib/player'
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { zoneAt } from '../lib/zones'
+import { AnimatedCharacter, loadManifest, type AnimState, type CharacterSpec } from './character/AnimatedCharacter'
 import { useStore } from '../store'
 
 const WALK_SPEED = 2.3
@@ -88,6 +89,18 @@ export function Player() {
   const [sitting, setSitting] = useState(false)
   const st = useRef({ phase: 0, stuck: 0, zoneTimer: 0 })
   const camDir = useMemo(() => new THREE.Vector3(), [])
+  // skinned character from public/characters/characters.json, if one is provided
+  const [visitorSpec, setVisitorSpec] = useState<CharacterSpec | undefined>()
+  useEffect(() => {
+    loadManifest().then((m) => setVisitorSpec(m.visitor))
+  }, [])
+  const animState = useMemo(
+    () => (): { state: AnimState; speed?: number } => {
+      if (player.action !== 'none') return { state: player.action as AnimState }
+      return player.moving ? { state: 'walk', speed: 1 } : { state: 'idle' }
+    },
+    [],
+  )
   const bodyRef = useRef<RapierRigidBody>(null)
   const collider = useRef<RapierCollider>(null)
   const { world, rapier } = useRapier()
@@ -305,23 +318,29 @@ export function Player() {
         <CapsuleCollider ref={collider} args={[CAPSULE.half, CAPSULE.radius]} position={[0, CAPSULE.half + CAPSULE.radius, 0]} />
       </RigidBody>
       <group ref={root}>
-        <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98}>
-          {/* three incense sticks held between joined palms while praying */}
-          <group ref={incense} position={[0, 1.2, 0.42]} visible={false}>
-            {[-0.025, 0, 0.025].map((x) => (
-              <group key={x} position={[x, 0.18, 0]} rotation={[0, 0, x * 4]}>
-                <mesh>
-                  <cylinderGeometry args={[0.006, 0.006, 0.36, 4]} />
-                  <meshStandardMaterial color="#6b4a2e" />
-                </mesh>
-                <mesh position={[0, 0.18, 0]}>
-                  <sphereGeometry args={[0.011, 6, 4]} />
-                  <meshBasicMaterial color={[6, 1.6, 0.3]} toneMapped={false} />
-                </mesh>
-              </group>
-            ))}
-          </group>
-        </Monk>
+        {visitorSpec ? (
+          <Suspense fallback={null}>
+            <AnimatedCharacter spec={visitorSpec} getState={animState} />
+          </Suspense>
+        ) : (
+          <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98}>
+            {/* three incense sticks held between joined palms while praying */}
+            <group ref={incense} position={[0, 1.2, 0.42]} visible={false}>
+              {[-0.025, 0, 0.025].map((x) => (
+                <group key={x} position={[x, 0.18, 0]} rotation={[0, 0, x * 4]}>
+                  <mesh>
+                    <cylinderGeometry args={[0.006, 0.006, 0.36, 4]} />
+                    <meshStandardMaterial color="#6b4a2e" />
+                  </mesh>
+                  <mesh position={[0, 0.18, 0]}>
+                    <sphereGeometry args={[0.011, 6, 4]} />
+                    <meshBasicMaterial color={[6, 1.6, 0.3]} toneMapped={false} />
+                  </mesh>
+                </group>
+              ))}
+            </group>
+          </Monk>
+        )}
       </group>
       <TargetMarker />
     </>
