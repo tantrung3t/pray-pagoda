@@ -3,11 +3,13 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Monk, newRig } from './npc/Monk'
 import { heldKeys, joystick, now, player, clearAction } from '../lib/player'
-import { tryMove } from '../lib/navigation'
+import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { zoneAt } from '../lib/zones'
 import { useStore } from '../store'
 
 const WALK_SPEED = 2.3
+const GRAVITY = 18
+const CAPSULE = { half: 0.55, radius: 0.3 } // bottom of the capsule sits at the feet
 const MOVE_KEYS: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1],
   KeyS: [0, -1], ArrowDown: [0, -1],
@@ -86,6 +88,27 @@ export function Player() {
   const [sitting, setSitting] = useState(false)
   const st = useRef({ phase: 0, stuck: 0, zoneTimer: 0 })
   const camDir = useMemo(() => new THREE.Vector3(), [])
+  const bodyRef = useRef<RapierRigidBody>(null)
+  const collider = useRef<RapierCollider>(null)
+  const { world, rapier } = useRapier()
+  // Rapier kinematic character controller: slides along obstacles, climbs steps, follows slopes
+  // created in an effect (not a memo) so React StrictMode's mount/unmount/mount cycle cannot leave a freed controller in use
+  const controllerRef = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
+  useEffect(() => {
+    const c = world.createCharacterController(0.02)
+    c.enableAutostep(0.32, 0.15, false)
+    c.enableSnapToGround(0.35)
+    c.setMaxSlopeClimbAngle((50 * Math.PI) / 180)
+    c.setMinSlopeSlideAngle((60 * Math.PI) / 180)
+    c.setApplyImpulsesToDynamicBodies(false)
+    controllerRef.current = c
+    return () => {
+      controllerRef.current = null
+      world.removeCharacterController(c)
+    }
+  }, [world])
+  const fall = useRef(0)
+  const lastTeleport = useRef(player.teleportNonce)
   useKeyboard()
 
   useFrame(({ camera }, dt) => {
@@ -150,25 +173,56 @@ export function Player() {
 
     const moving = (mx !== 0 || mz !== 0) && player.action === 'none'
     player.moving = moving
+
+    // ---- physics: move the capsule with the character controller ----
+    const rb = bodyRef.current
+    const col = collider.current
+    const controller = controllerRef.current
+    if (rb && col && controller) {
+      if (lastTeleport.current !== player.teleportNonce) {
+        lastTeleport.current = player.teleportNonce
+        // find the floor under the destination (e.g. the raised main hall) and stand on it
+        const ray = new rapier.Ray({ x: player.pos.x, y: 6, z: player.pos.z }, { x: 0, y: -1, z: 0 })
+        const hit = world.castRay(ray, 12, true, undefined, undefined, col)
+        const floor = hit ? 6 - hit.timeOfImpact : 0
+        player.pos.y = floor
+        rb.setTranslation({ x: player.pos.x, y: floor + 0.02, z: player.pos.z }, true)
+        rb.setNextKinematicTranslation({ x: player.pos.x, y: floor + 0.02, z: player.pos.z })
+        fall.current = 0
+      } else if (Math.abs(col.translation().x - rb.translation().x) + Math.abs(col.translation().z - rb.translation().z) > 0.05) {
+        // the collider catches up with a teleported body on the next physics step; wait for it
+        player.pos.set(rb.translation().x, rb.translation().y, rb.translation().z)
+      } else {
+        const want = { x: moving ? mx * WALK_SPEED * dt : 0, y: 0, z: moving ? mz * WALK_SPEED * dt : 0 }
+        fall.current = Math.min(fall.current + GRAVITY * dt, 20)
+        // limit the vertical step per frame so a slow frame cannot push the capsule through a floor
+        want.y = -Math.min(fall.current * dt, 0.12)
+        controller.computeColliderMovement(col, want)
+        const m = controller.computedMovement()
+        if (controller.computedGrounded()) fall.current = 0
+        const p = rb.translation()
+        const next = { x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }
+        rb.setNextKinematicTranslation(next)
+        player.pos.set(next.x, next.y, next.z)
+        if (moving) {
+          // give up on a click target we cannot reach
+          const progress = Math.hypot(m.x, m.z) / Math.max(1e-6, Math.hypot(want.x, want.z))
+          s.stuck = progress > 0.2 ? 0 : s.stuck + dt
+          if (s.stuck > 0.5 && player.target) {
+            player.target = null
+            player.onArrive = null
+            s.stuck = 0
+          }
+        }
+      }
+    }
+
     if (moving) {
-      // sub-steps keep collisions reliable when the frame rate is low
-      const steps = Math.max(1, Math.ceil((WALK_SPEED * dt) / 0.08))
-      let moved = false
-      for (let i = 0; i < steps; i++) moved = tryMove(player.pos, (mx * WALK_SPEED * dt) / steps, (mz * WALK_SPEED * dt) / steps) || moved
       player.yaw = turnTowards(player.yaw, Math.atan2(mx, mz), Math.min(1, dt * 10))
       s.phase += dt * 7.5 * Math.hypot(mx, mz)
-      // give up on a click target we cannot reach
-      s.stuck = moved ? 0 : s.stuck + dt
-      if (s.stuck > 0.4 && player.target) {
-        player.target = null
-        player.onArrive = null
-        s.stuck = 0
-      }
     } else if (player.arriveYaw !== null && !player.target) {
       player.yaw = turnTowards(player.yaw, player.arriveYaw, Math.min(1, dt * 6))
       if (Math.abs(Math.atan2(Math.sin(player.arriveYaw - player.yaw), Math.cos(player.arriveYaw - player.yaw))) < 0.01) player.arriveYaw = null
-    } else {
-      tryMove(player.pos, 0, 0) // keep the height in sync after teleports
     }
 
     g.position.copy(player.pos)
@@ -242,6 +296,9 @@ export function Player() {
 
   return (
     <>
+      <RigidBody ref={bodyRef} type="kinematicPosition" colliders={false} position={[player.pos.x, player.pos.y, player.pos.z]} enabledRotations={[false, false, false]}>
+        <CapsuleCollider ref={collider} args={[CAPSULE.half, CAPSULE.radius]} position={[0, CAPSULE.half + CAPSULE.radius, 0]} />
+      </RigidBody>
       <group ref={root}>
         <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98}>
           {/* three incense sticks held between joined palms while praying */}

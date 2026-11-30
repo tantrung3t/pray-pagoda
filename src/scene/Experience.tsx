@@ -20,6 +20,8 @@ import { Ground } from './Ground'
 import { DayNightEnvironment } from './Environment'
 import { CameraRig } from './CameraRig'
 import { Player } from './Player'
+import { Physics } from '@react-three/rapier'
+import { PhysicsWorld } from './PhysicsWorld'
 
 const OUTER_TREES: [number, number, number, number][] = [
   // x, z, scale, seed
@@ -56,7 +58,10 @@ export function Experience() {
     <>
       <DayNightEnvironment />
       <CameraRig />
-      <Player />
+      <Physics gravity={[0, -9.81, 0]} timeStep="vary">
+        <PhysicsWorld />
+        <Player />
+      </Physics>
 
       <Ground />
       <Mountains />

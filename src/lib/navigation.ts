@@ -1,11 +1,6 @@
-// Walkable ground, heights and static obstacles for the player character.
-import * as THREE from 'three'
-import { BANYAN, BELL_TOWER, BURNER, FALLS, HALL, POND, READER_POS, WISH_FRONT, WISH_TREE } from './layout'
+// Static obstacles of the pagoda grounds and the walkable area; colliders are built from these in scene/PhysicsWorld.tsx.
+import { BANYAN, BURNER, FALLS, HALL, POND, READER_POS, WISH_FRONT, WISH_TREE } from './layout'
 import { DOCK, RIVER, riverZ } from './river'
-
-export const PLAYER_RADIUS = 0.3
-/** Highest step the player can climb in one go (stairs are ramps, ledges are not). */
-const MAX_STEP = 0.35
 
 type Circle = [x: number, z: number, r: number]
 type Box = [minX: number, maxX: number, minZ: number, maxZ: number]
@@ -39,66 +34,20 @@ const boxes: Box[] = [
   [-1.8, 1.8, -16.7, -13.1],
 ]
 
-/** Dynamic obstacles (NPCs), updated by their components. */
+/** Dynamic obstacles (NPCs), updated by their components and mirrored into the physics world. */
 export const dynamicObstacles = new Map<string, { x: number; z: number; r: number }>()
 
-const STEPS = { halfW: 2.5, z0: HALL.z + HALL.halfD, z1: HALL.z + HALL.halfD + 1.2 }
+/** Static obstacles: upright cylinders and wall boxes (used to build the physics colliders). */
+export const OBSTACLES = { circles, boxes }
 
-/** Ground height at (x, z), or NaN where the player cannot stand (water). */
-export function heightAt(x: number, z: number): number {
-  // wooden landing on the river
-  if (Math.abs(x - DOCK.x) < 1.25 && z > DOCK.z - 3 && z < DOCK.z + 2) return 0.26
-  if (Math.abs(z - riverZ(x)) < RIVER.width / 2 + 0.2) return NaN
+export const PLAY_AREA = { minX: -45, maxX: 45, minZ: -23.6, maxZ: 75 }
+
+/** Is (x, z) worth walking to? (not water, inside the play area). Collisions are left to physics. */
+export function isWalkable(x: number, z: number) {
+  if (x < PLAY_AREA.minX || x > PLAY_AREA.maxX || z < PLAY_AREA.minZ || z > PLAY_AREA.maxZ) return false
+  if (Math.abs(x - DOCK.x) < 1.25 && z > DOCK.z - 3 && z < DOCK.z + 2) return true
+  if (Math.abs(z - riverZ(x)) < RIVER.width / 2 + 0.2) return false
   const px = (x - POND.x) / (POND.rx + 0.45)
   const pz = (z - POND.z) / (POND.rz + 0.45)
-  if (px * px + pz * pz < 1) return NaN
-  // main hall platform and its front stairs (as a ramp)
-  if (Math.abs(x - HALL.x) < HALL.halfW && z > HALL.z - HALL.halfD && z <= STEPS.z0) return HALL.floorY
-  if (Math.abs(x - HALL.x) < STEPS.halfW && z > STEPS.z0 && z < STEPS.z1) return HALL.floorY * (1 - (z - STEPS.z0) / (STEPS.z1 - STEPS.z0))
-  // bell tower plinth (too high to climb)
-  if (Math.abs(x - BELL_TOWER.x) < 2.3 && Math.abs(z - BELL_TOWER.z) < 2.3) return 0.6
-  return 0
-}
-
-function blocked(x: number, z: number) {
-  if (x < -45 || x > 45 || z < -23.6 || z > 75) return true
-  const r = PLAYER_RADIUS
-  for (const [cx, cz, cr] of circles) {
-    const dx = x - cx
-    const dz = z - cz
-    if (dx * dx + dz * dz < (cr + r) * (cr + r)) return true
-  }
-  for (const [x0, x1, z0, z1] of boxes) if (x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r) return true
-  for (const o of dynamicObstacles.values()) {
-    const dx = x - o.x
-    const dz = z - o.z
-    if (dx * dx + dz * dz < (o.r + r) * (o.r + r)) return true
-  }
-  return false
-}
-
-function canStand(x: number, z: number, fromH: number) {
-  const h = heightAt(x, z)
-  return !Number.isNaN(h) && Math.abs(h - fromH) <= MAX_STEP && !blocked(x, z)
-}
-
-/** Move `pos` by (dx, dz), sliding along obstacles. Returns false if it could not move at all. */
-export function tryMove(pos: THREE.Vector3, dx: number, dz: number) {
-  const h0 = heightAt(pos.x, pos.z)
-  const from = Number.isNaN(h0) ? 0 : h0
-  let moved = true
-  if (canStand(pos.x + dx, pos.z + dz, from)) {
-    pos.x += dx
-    pos.z += dz
-  } else if (Math.abs(dx) > 1e-5 && canStand(pos.x + dx, pos.z, from)) pos.x += dx
-  else if (Math.abs(dz) > 1e-5 && canStand(pos.x, pos.z + dz, from)) pos.z += dz
-  else moved = false
-  const h = heightAt(pos.x, pos.z)
-  if (!Number.isNaN(h)) pos.y = h
-  return moved
-}
-
-/** Is (x, z) a valid place to stand (used for click targets)? */
-export function isWalkable(x: number, z: number) {
-  return !Number.isNaN(heightAt(x, z)) && !blocked(x, z)
+  return px * px + pz * pz >= 1
 }
