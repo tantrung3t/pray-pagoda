@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { BuddhaStatue, VARIANTS, type StatueVariant } from '../scene/buddha/BuddhaStatue'
+import { BuddhaModel } from '../scene/buddha/BuddhaModel'
+import { Suspense } from 'react'
 
 const q = new URLSearchParams(location.search)
 const single = q.get('v') as StatueVariant | null
@@ -21,7 +23,12 @@ function Scene() {
       <directionalLight position={[3, 6, 6]} intensity={2.2} color="#ffe3b8" castShadow />
       <directionalLight position={[-5, 3, 2]} intensity={0.6} color="#b8c8ff" />
       <pointLight position={[0, 1.6, 3]} intensity={6} color="#ffb060" distance={10} />
-      {keys.map((k, i) => (
+      {q.get('glb') && (
+        <Suspense fallback={null}>
+          <BuddhaModel height={2.2} rotation={[0, angle + Number(q.get('glb')), 0]} />
+        </Suspense>
+      )}
+      {!q.get('glb') && keys.map((k, i) => (
         <BuddhaStatue key={k} variant={k} throne={throne} position={[(i - (keys.length - 1) / 2) * spacing, throne ? 0.85 : 0, 0]} rotation={[0, angle, 0]} />
       ))}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>

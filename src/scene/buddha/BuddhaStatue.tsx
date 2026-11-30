@@ -626,7 +626,7 @@ function useEnvMap() {
   }, [gl])
 }
 
-export function BuddhaStatue({ variant = 'stone', throne = true, ...props }: { variant?: StatueVariant; throne?: boolean } & ThreeElements['group']) {
+export function BuddhaStatue({ variant = 'stone', throne = true, figure = true, ...props }: { variant?: StatueVariant; throne?: boolean; figure?: boolean } & ThreeElements['group']) {
   const spec = VARIANTS[variant]
   const env = useEnvMap()
   const pal = useMemo(() => {
@@ -641,6 +641,8 @@ export function BuddhaStatue({ variant = 'stone', throne = true, ...props }: { v
   return (
     <group {...props}>
       {throne && <Throne pal={pal} />}
+      {figure && (
+        <>
       <Legs pal={pal} />
       <Torso pal={pal} />
       <Arms pal={pal} />
@@ -651,6 +653,8 @@ export function BuddhaStatue({ variant = 'stone', throne = true, ...props }: { v
         </group>
       </group>
       <Halo pal={pal} spec={spec} />
+        </>
+      )}
     </group>
   )
 }

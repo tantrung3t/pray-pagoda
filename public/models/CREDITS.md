@@ -13,3 +13,5 @@ They were simplified and compressed (meshopt geometry, WebP textures at 1024 px)
 | rock_moss_set_01.glb | rock_moss_set_01 |
 
 `public/textures/waternormals.jpg` is from the three.js examples (MIT licence).
+
+`buddha.glb` is the project owner's own model (patinated bronze seated Buddha); recompressed from Draco to meshopt.
