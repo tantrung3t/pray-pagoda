@@ -27,6 +27,11 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // a new deployment replaces the old worker immediately; main.tsx reloads the page when it
+        // takes over, so users never keep running a stale build
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,woff2}'],
         // the scene chunk embeds the physics engine's WebAssembly
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
