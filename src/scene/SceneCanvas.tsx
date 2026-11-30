@@ -1,15 +1,23 @@
 // The 3D scene. Loaded lazily (see App.tsx) so the intro screen appears before the 3D libraries download.
 import { Suspense, useEffect } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
+import { initTextures } from './pbr'
 import { PerformanceMonitor } from '@react-three/drei'
 import * as THREE from 'three'
 import { Experience } from './Experience'
 import { useStore } from '../store'
 import { QUALITY } from '../lib/quality'
 
-/** Rendered inside <Suspense>: once it mounts, every model and texture of the scene has loaded. */
+/** Rendered inside <Suspense>: once it mounts every model has loaded; then wait for the KTX2 textures. */
 function Ready() {
-  useEffect(() => useStore.getState().setSceneReady(true), [])
+  const gl = useThree((s) => s.gl)
+  useEffect(() => {
+    let alive = true
+    initTextures(gl).then(() => alive && useStore.getState().setSceneReady(true))
+    return () => {
+      alive = false
+    }
+  }, [gl])
   return null
 }
 
@@ -23,6 +31,8 @@ export default function SceneCanvas() {
       gl={{ antialias: false, powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
         gl.shadowMap.type = THREE.PCFShadowMap
+        // start the texture downloads as early as possible
+        void initTextures(gl)
       }}
     >
       {/* step the graphics quality down once if the device cannot keep up (~40 fps) */}

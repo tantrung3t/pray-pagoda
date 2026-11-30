@@ -2,40 +2,82 @@
 // Most surfaces use world-space triplanar mapping, so boxes, cylinders and curved shapes all get
 // correctly scaled, seamless detail without needing UVs.
 import * as THREE from 'three'
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
+import AVERAGES from './textureAverages.json'
 
-const loader = new THREE.TextureLoader()
-const cache = new Map<string, { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture; avg: THREE.Color }>()
+// Textures are KTX2 (Basis Universal): they stay compressed on the GPU, using several times less
+// video memory than JPEGs. Materials are created at import time with neutral 1x1 placeholders; the
+// real textures are swapped in once initTextures() has given the loader a renderer.
+
+type Uniform = { value: THREE.Texture }
+interface TexSet {
+  color: Uniform
+  normal: Uniform
+  orm: Uniform
+  avg: THREE.Color
+  /** called once the real textures are in place (for UV-mapped materials that clone them) */
+  listeners: (() => void)[]
+  loaded: boolean
+}
+
+const cache = new Map<string, TexSet>()
+let loader: KTX2Loader | null = null
+const loads: Promise<void>[] = []
+
+function placeholder(r: number, g: number, b: number) {
+  const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1)
+  t.needsUpdate = true
+  return t
+}
+const PLACEHOLDER = { color: placeholder(255, 255, 255), normal: placeholder(128, 128, 255), orm: placeholder(255, 255, 0) }
+
+function fetchSet(name: string, set: TexSet) {
+  const base = `${import.meta.env.BASE_URL}textures/${name}/`
+  const one = async (map: 'color' | 'normal' | 'orm') => {
+    const t = await loader!.loadAsync(`${base}${map}.ktx2`)
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.anisotropy = 8
+    t.colorSpace = map === 'color' ? THREE.SRGBColorSpace : THREE.NoColorSpace
+    set[map].value = t
+  }
+  loads.push(
+    Promise.all([one('color'), one('normal'), one('orm')]).then(() => {
+      set.loaded = true
+      set.listeners.forEach((f) => f())
+    }),
+  )
+}
 
 function load(name: string) {
   let set = cache.get(name)
   if (set) return set
-  const base = `${import.meta.env.BASE_URL}textures/${name}/`
-  const avg = new THREE.Color(0.5, 0.5, 0.5)
-  const color = loader.load(`${base}color.jpg`, (t) => {
-    // average colour of the texture, used when it only adds detail on top of a tint
-    const c = document.createElement('canvas')
-    c.width = c.height = 8
-    const g = c.getContext('2d')!
-    g.drawImage(t.image as CanvasImageSource, 0, 0, 8, 8)
-    const d = g.getImageData(0, 0, 8, 8).data
-    let r = 0, gr = 0, b = 0
-    for (let i = 0; i < d.length; i += 4) {
-      r += d[i]
-      gr += d[i + 1]
-      b += d[i + 2]
-    }
-    avg.setRGB(r / 64 / 255, gr / 64 / 255, b / 64 / 255, THREE.SRGBColorSpace)
-  })
-  color.colorSpace = THREE.SRGBColorSpace
-  const normal = loader.load(`${base}normal.jpg`)
-  const orm = loader.load(`${base}orm.jpg`)
-  for (const t of [color, normal, orm]) {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping
-    t.anisotropy = 8
+  const avg = (AVERAGES as Record<string, number[]>)[name] ?? [0.5, 0.5, 0.5]
+  set = {
+    color: { value: PLACEHOLDER.color },
+    normal: { value: PLACEHOLDER.normal },
+    orm: { value: PLACEHOLDER.orm },
+    avg: new THREE.Color().setRGB(avg[0], avg[1], avg[2], THREE.SRGBColorSpace),
+    listeners: [],
+    loaded: false,
   }
-  set = { color, normal, orm, avg }
   cache.set(name, set)
+  if (loader) fetchSet(name, set)
   return set
+}
+
+/** Shared KTX2 loader (also used by the glTF loader for models with KTX2 textures). */
+export function ktx2Loader(gl: THREE.WebGLRenderer) {
+  void initTextures(gl)
+  return loader!
+}
+
+/** Call once with the renderer; resolves when every texture set requested so far has loaded. */
+export function initTextures(gl: THREE.WebGLRenderer) {
+  if (!loader) {
+    loader = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).detectSupport(gl)
+    for (const [name, set] of cache) fetchSet(name, set)
+  }
+  return Promise.all(loads).then(() => undefined)
 }
 
 export interface PbrOptions {
@@ -67,9 +109,9 @@ export function pbr(name: string, o: PbrOptions = {}) {
     side: o.side ?? THREE.FrontSide,
   })
   const uniforms = {
-    triColor: { value: set.color },
-    triNormal: { value: set.normal },
-    triOrm: { value: set.orm },
+    triColor: set.color,
+    triNormal: set.normal,
+    triOrm: set.orm,
     triScale: { value: 1 / (o.scale ?? 2) },
     triNormalScale: { value: o.normalScale ?? 1 },
     triAo: { value: o.ao ?? 0.8 },
@@ -151,23 +193,29 @@ export function pbr(name: string, o: PbrOptions = {}) {
 /** UV-mapped PBR material (for geometry whose UVs are laid out in metres, e.g. the curved roofs). */
 export function pbrUv(name: string, o: PbrOptions & { repeat?: [number, number] } = {}) {
   const set = load(name)
-  const clone = (t: THREE.Texture) => {
-    const c = t.clone()
-    c.repeat.set(...(o.repeat ?? [1, 1]))
-    c.needsUpdate = true
-    return c
-  }
-  const orm = clone(set.orm)
-  return new THREE.MeshStandardMaterial({
-    map: clone(set.color),
-    normalMap: clone(set.normal),
+  const mat = new THREE.MeshStandardMaterial({
     normalScale: new THREE.Vector2(o.normalScale ?? 1, o.normalScale ?? 1),
-    roughnessMap: orm,
-    aoMap: orm,
     aoMapIntensity: o.ao ?? 0.8,
     color: o.tint ?? '#ffffff',
     roughness: o.roughness ?? 1,
     metalness: o.metalness ?? 0,
     side: o.side ?? THREE.FrontSide,
   })
+  const apply = () => {
+    const clone = (t: THREE.Texture) => {
+      const c = t.clone()
+      c.repeat.set(...(o.repeat ?? [1, 1]))
+      c.needsUpdate = true
+      return c
+    }
+    const orm = clone(set.orm.value)
+    mat.map = clone(set.color.value)
+    mat.normalMap = clone(set.normal.value)
+    mat.roughnessMap = orm
+    mat.aoMap = orm
+    mat.needsUpdate = true
+  }
+  if (set.loaded) apply()
+  else set.listeners.push(apply)
+  return mat
 }

@@ -2,17 +2,20 @@
 import { useMemo } from 'react'
 import { useGLTF, Clone, Detailed } from '@react-three/drei'
 import * as THREE from 'three'
+import { useThree } from '@react-three/fiber'
+import { ktx2Loader } from './pbr'
 
 const url = (name: string) => `${import.meta.env.BASE_URL}models/${name}.glb`
 export const MODELS = ['jacaranda_tree', 'jacaranda_tree_lod1', 'shrub_03', 'shrub_04', 'fern_02', 'boulder_01', 'rock_moss_set_01'] as const
 export type ModelName = (typeof MODELS)[number]
-MODELS.forEach((m) => useGLTF.preload(url(m)))
 
 const prepared = new WeakSet<THREE.Object3D>()
 
 /** Loads a model once and tunes its materials for the scene (alpha-tested foliage, shadows). */
 function useModel(name: ModelName) {
-  const { scene } = useGLTF(url(name))
+  const gl = useThree((s) => s.gl)
+  // textures inside the models are KTX2: hand the glTF loader the shared, GPU-aware KTX2 loader
+  const { scene } = useGLTF(url(name), false, true, (l) => l.setKTX2Loader(ktx2Loader(gl) as unknown as Parameters<typeof l.setKTX2Loader>[0]))
   if (!prepared.has(scene)) {
     prepared.add(scene)
     scene.traverse((o) => {
