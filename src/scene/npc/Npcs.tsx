@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Monk, newRig, type MonkRig } from './Monk'
@@ -8,6 +8,7 @@ import { M } from '../materials'
 import { npcPositions, npcTalk, type NpcId } from '../../lib/npcs'
 import { dynamicObstacles } from '../../lib/navigation'
 import { player } from '../../lib/player'
+import { AnimatedCharacter, CharacterBoundary, loadManifest, type CharacterSpec, type CharacterState } from '../character/AnimatedCharacter'
 
 const NOVICE_SCALE = 0.68
 
@@ -301,10 +302,20 @@ const ABBOT_ROUTE: Stop[] = [
   { x: -1.6, z: -3.2 }, // walk around the incense burner
 ]
 
+/** walking speed in m/s: slow, mindful steps */
+const ABBOT_SPEED = 0.5
+
 function Abbot() {
   const root = useRef<THREE.Group>(null)
   const rig = useMemo(newRig, [])
   const st = useRef({ i: 1, x: ABBOT_ROUTE[0].x, z: ABBOT_ROUTE[0].z, yaw: 0, phase: 0, pauseUntil: 0, pausedAt: 0 })
+  // skinned model from public/characters/characters.json, if one is provided
+  const [spec, setSpec] = useState<CharacterSpec | undefined>()
+  useEffect(() => {
+    loadManifest().then((m) => setSpec(m.abbot))
+  }, [])
+  const anim = useRef<CharacterState>({ state: 'idle' })
+  const getState = useMemo(() => () => anim.current, [])
   const { text, talk, isTalking, close, hover } = useTalk('abbot', [
     'A Di Đà Phật. Chúc thí chủ một ngày an lạc.',
     'Tâm an thì cảnh an.',
@@ -322,6 +333,7 @@ function Abbot() {
     let walking = false
     let joined = false
     let bowAmount = 0
+    let bowing: number | null = null // length of the bow in seconds, while bowing
     if (talking) {
       s.yaw = turnTowards(s.yaw, Math.atan2(player.pos.x - s.x, player.pos.z - s.z), Math.min(1, dt * 4))
       joined = true
@@ -332,6 +344,7 @@ function Abbot() {
       if (stop.bow) {
         const k = (t - s.pausedAt) / (s.pauseUntil - s.pausedAt)
         bowAmount = Math.sin(Math.min(1, Math.max(0, (k - 0.25) / 0.5)) * Math.PI)
+        if (k > 0.25 && k < 0.75) bowing = (s.pauseUntil - s.pausedAt) * 0.5
       }
     } else {
       const stop = ABBOT_ROUTE[s.i]
@@ -345,7 +358,7 @@ function Abbot() {
         }
         s.i = (s.i + 1) % ABBOT_ROUTE.length
       } else {
-        const v = Math.min(d, 0.5 * dt)
+        const v = Math.min(d, ABBOT_SPEED * dt)
         s.x += (dx / d) * v
         s.z += (dz / d) * v
         s.yaw = turnTowards(s.yaw, Math.atan2(dx, dz), Math.min(1, dt * 2.5))
@@ -357,6 +370,7 @@ function Abbot() {
     g.rotation.y = s.yaw
     npcPositions.abbot.set(s.x, 0, s.z)
     dynamicObstacles.set('abbot', { x: s.x, z: s.z, r: 0.35 })
+    anim.current = talking ? { state: 'talk' } : bowing !== null ? { state: 'bow', duration: bowing } : walking ? { state: 'walk', speed: ABBOT_SPEED } : { state: 'idle' }
     animateWalk(rig, s.phase, walking ? 1 : 0)
     if (rig.body) rig.body.rotation.x = bowAmount * 0.35
     // palms joined at the chest when pausing; gentle swing when walking
@@ -365,9 +379,20 @@ function Abbot() {
     if (rig.armR) rig.armR.rotation.set(joined ? -1.25 : -swing, 0, joined ? -0.65 : -0.05)
   })
 
+  // procedural figure: used without a skinned abbot, while it loads, and if it fails to load
+  const figure = <Monk kind="abbot" rig={rig} />
+
   return (
     <group ref={root} onClick={talk} {...hover}>
-      <Monk kind="abbot" rig={rig} />
+      {spec ? (
+        <CharacterBoundary fallback={figure}>
+          <Suspense fallback={figure}>
+            <AnimatedCharacter spec={spec} getState={getState} fallback={figure} />
+          </Suspense>
+        </CharacterBoundary>
+      ) : (
+        figure
+      )}
       <SpeechBubble text={text} position={[0, 2.15, 0]} onClose={close} />
     </group>
   )

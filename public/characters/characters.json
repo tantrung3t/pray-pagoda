@@ -1,0 +1,16 @@
+{
+  "abbot": {
+    "model": "abbot.glb",
+    "height": 1.7,
+    "animations": {
+      "idle": "idle.fbx",
+      "walk": "abbot.glb#walk",
+      "pray": "praying.fbx",
+      "bow": "bowing.fbx",
+      "sit": "sitting.fbx",
+      "crouch": "kneeling.fbx",
+      "toss": "throwing.fbx",
+      "talk": "talking.fbx"
+    }
+  }
+}

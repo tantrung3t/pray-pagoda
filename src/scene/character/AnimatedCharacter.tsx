@@ -20,7 +20,7 @@ export interface CharacterSpec {
   height?: number
   /** extra rotation around Y (radians) if the model does not face +z */
   rotateY?: number
-  /** ground speed (m/s) the walk clip covers at normal playback, used to match steps to movement */
+  /** ground speed (m/s) the walk clip covers at normal playback, used to match steps to movement (default 0.97 x height) */
   walkSpeed?: number
   /** animation state -> clip file (relative to /characters/), or "file.glb#clipName" for a named clip */
   animations: Partial<Record<AnimState, string>>
@@ -194,8 +194,8 @@ const FALLBACK: Partial<Record<AnimState, AnimState[]>> = { ring: ['bow', 'pray'
 
 const LOOPING = new Set<AnimState>(['idle', 'walk', 'sit', 'talk', 'bow', 'sweep', 'read'])
 
-/** Default for CharacterSpec.walkSpeed: Mixamo's "Walking" clip on a 1.65 m character covers about 1.6 m/s. */
-const WALK_CLIP_SPEED = 1.6
+/** Default for CharacterSpec.walkSpeed, per metre of height: Mixamo's "Walking" covers about 1.6 m/s at 1.65 m. */
+const WALK_CLIP_SPEED_PER_M = 0.97
 
 export interface CharacterState {
   state: AnimState
@@ -288,7 +288,8 @@ function SkinnedCharacter({ spec, asset, getState }: { spec: CharacterSpec; asse
       current.current = resolved
     }
     const walk = actions.walk
-    if (walk) walk.timeScale = resolved === 'walk' ? THREE.MathUtils.clamp(speed / (spec.walkSpeed ?? WALK_CLIP_SPEED), 0.4, 2) : 1
+    const clipSpeed = spec.walkSpeed ?? WALK_CLIP_SPEED_PER_M * (spec.height ?? 1.65)
+    if (walk) walk.timeScale = resolved === 'walk' ? THREE.MathUtils.clamp(speed / clipSpeed, 0.25, 2) : 1
     mixer.update(dt)
   })
 
