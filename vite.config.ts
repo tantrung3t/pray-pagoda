@@ -1,11 +1,52 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // installable app + offline cache: the app shell is precached; models, textures and the
+    // Basis transcoder are cached on first use so later visits open instantly
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png'],
+      manifest: {
+        name: 'Chùa An Lạc',
+        short_name: 'Chùa An Lạc',
+        description: 'Một góc tĩnh tâm giữa đời thường – chùa ảo 3D',
+        lang: 'vi',
+        start_url: '/',
+        display: 'fullscreen',
+        orientation: 'any',
+        background_color: '#120c08',
+        theme_color: '#1b1410',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,woff2}'],
+        // the scene chunk embeds the physics engine's WebAssembly
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /\/(models|textures|basis)\//.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'assets-3d', expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 60 } },
+          },
+          {
+            urlPattern: ({ url }) => url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com',
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'fonts' },
+          },
+        ],
+      },
+    }),
+  ],
   build: {
-    // the physics engine embeds its WebAssembly (~2 MB), so its chunk is large by design
-    chunkSizeWarningLimit: 2600,
-    // the 3D scene is loaded through a dynamic import (App.tsx), so Vite puts it in its own chunk
+    // the physics engine embeds its WebAssembly (~2 MB), so the scene chunk is large by design
+    chunkSizeWarningLimit: 3600,
   },
 })
