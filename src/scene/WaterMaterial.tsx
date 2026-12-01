@@ -2,8 +2,9 @@ import { useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { world } from '../lib/world'
+import { assetUrl } from '../lib/assetUrl'
 
-const normals = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/waternormals.jpg`)
+const normals = new THREE.TextureLoader().load(assetUrl('textures/waternormals.jpg'))
 normals.wrapS = normals.wrapT = THREE.RepeatWrapping
 
 /**

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { execSync } from 'node:child_process'
+import { assetVersions } from './build/assetVersions'
 
 /** Short commit hash of the build, shown in the settings menu (Cloudflare's build images also provide it). */
 function buildCommit() {
@@ -12,17 +13,38 @@ function buildCommit() {
   }
 }
 
+const BUILD_COMMIT = buildCommit()
+const BUILD_TIME = new Date().toISOString()
+/** Identifies this build; the running page compares it with /version.json to tell whether a newer one is deployed. */
+const BUILD_ID = `${BUILD_COMMIT}-${BUILD_TIME}`
+
 export default defineConfig({
   define: {
-    __BUILD_COMMIT__: JSON.stringify(buildCommit()),
-    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+    __BUILD_COMMIT__: JSON.stringify(BUILD_COMMIT),
+    __BUILD_TIME__: JSON.stringify(BUILD_TIME),
+    __BUILD_ID__: JSON.stringify(BUILD_ID),
   },
   plugins: [
     react(),
-    // installable app + offline cache: the app shell is precached; models, textures and the
-    // Basis transcoder are cached on first use so later visits open instantly
+    assetVersions(),
+    {
+      // /version.json names the deployed build (served with no-cache, never cached by the service worker)
+      name: 'build-version',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD_ID }) })
+      },
+    },
+    // Installable app + offline cache. Update strategy (see README, "Updates"):
+    // - navigations are network-first, so a reload always gets the latest deployment when online;
+    //   the last page is kept in the 'pages' cache for offline use
+    // - hashed JS/CSS are precached
+    // - models/textures/characters/transcoder are cache-first, keyed on their `?v=<content hash>` URL
+    // - src/lib/updates.ts checks for a new worker regularly and applies it without disrupting the user
     VitePWA({
       registerType: 'autoUpdate',
+      // registered by src/lib/updates.ts (virtual:pwa-register), never by an injected script
+      injectRegister: false,
       includeAssets: ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'Chùa An Lạc',
@@ -41,19 +63,48 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // a new deployment replaces the old worker immediately; main.tsx reloads the page when it
-        // takes over, so users never keep running a stale build
+        // a new deployment replaces the old worker immediately; src/lib/updates.ts then reloads the
+        // page (intro screen) or offers a reload (inside the scene)
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        globPatterns: ['**/*.{js,css,html,woff2}'],
+        // index.html is NOT precached: a precached page would always start the previous build
+        globPatterns: ['**/*.{js,css,woff2}'],
+        // the transcoder in public/basis is loaded with a version query and cached at runtime
+        globIgnores: ['basis/**'],
+        navigateFallback: null,
         // the scene chunk embeds the physics engine's WebAssembly
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => /\/(models|textures|basis)\//.test(url.pathname),
+            // pages: always ask the network first, fall back to the last copy when offline or slow
+            urlPattern: ({ request }) => request.mode === 'navigate',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'pages',
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 8 },
+              cacheableResponse: { statuses: [200] },
+              // "/?reset=1", "/?off=bloom"... all fall back to the cached "/"
+              matchOptions: { ignoreSearch: true },
+            },
+          },
+          {
+            // the character manifest has a stable name and no version: network-first as well
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/characters\/[^/]+\.json$/.test(url.pathname),
+            handler: 'NetworkFirst',
+            options: { cacheName: 'config', networkTimeoutSeconds: 3, cacheableResponse: { statuses: [200] } },
+          },
+          {
+            // requested as "<file>?v=<content hash>": a changed file has a new URL, so cache-first is safe;
+            // superseded versions are deleted by src/lib/updates.ts and expire here as a backstop
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/(models|textures|characters|basis)\//.test(url.pathname),
             handler: 'CacheFirst',
-            options: { cacheName: 'assets-3d', expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 60 } },
+            options: {
+              cacheName: 'assets-3d',
+              expiration: { maxEntries: 150, maxAgeSeconds: 60 * 60 * 24 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
           },
           {
             urlPattern: ({ url }) => url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com',

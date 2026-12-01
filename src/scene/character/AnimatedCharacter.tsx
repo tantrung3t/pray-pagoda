@@ -8,7 +8,8 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { ktx2Loader } from '../pbr'
+import { assetManager, ktx2Loader } from '../pbr'
+import { assetUrl } from '../../lib/assetUrl'
 
 /** Animation states used by the game. */
 export type AnimState = 'idle' | 'walk' | 'pray' | 'bow' | 'sit' | 'crouch' | 'toss' | 'ring' | 'talk' | 'sweep' | 'read'
@@ -33,7 +34,8 @@ const BASE = `${import.meta.env.BASE_URL}characters/`
 let manifestPromise: Promise<CharacterManifest> | null = null
 /** The manifest, or {} when there is none (the procedural characters are used then). */
 export function loadManifest() {
-  manifestPromise ??= fetch(`${BASE}characters.json`)
+  // stable name, no version: always revalidated (and network-first in the service worker)
+  manifestPromise ??= fetch(`${BASE}characters.json`, { cache: 'no-cache' })
     .then((r) => (r.ok && (r.headers.get('content-type') ?? '').includes('json') ? r.json() : {}))
     .catch(() => ({}))
   return manifestPromise
@@ -45,11 +47,11 @@ const fileCache = new Map<string, Promise<Loaded>>()
 function loadFile(file: string, gl: THREE.WebGLRenderer): Promise<Loaded> {
   let p = fileCache.get(file)
   if (!p) {
-    const url = BASE + file
+    const url = assetUrl(`characters/${file}`)
     if (/\.fbx$/i.test(file)) {
-      p = new FBXLoader().loadAsync(url).then((g) => ({ scene: g, clips: g.animations }))
+      p = new FBXLoader(assetManager).loadAsync(url).then((g) => ({ scene: g, clips: g.animations }))
     } else {
-      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+      const loader = new GLTFLoader(assetManager).setMeshoptDecoder(MeshoptDecoder)
       loader.setKTX2Loader(ktx2Loader(gl))
       p = loader.loadAsync(url).then((g) => ({ scene: g.scene, clips: g.animations }))
     }

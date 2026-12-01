@@ -4,8 +4,9 @@ import { useGLTF, Clone, Detailed } from '@react-three/drei'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
 import { ktx2Loader } from './pbr'
+import { assetUrl } from '../lib/assetUrl'
 
-const url = (name: string) => `${import.meta.env.BASE_URL}models/${name}.glb`
+const url = (name: string) => assetUrl(`models/${name}.glb`)
 export const MODELS = ['jacaranda_tree', 'jacaranda_tree_lod1', 'shrub_03', 'shrub_04', 'fern_02', 'boulder_01', 'rock_moss_set_01'] as const
 export type ModelName = (typeof MODELS)[number]
 

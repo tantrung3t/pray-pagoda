@@ -3,8 +3,9 @@ import { useGLTF } from '@react-three/drei'
 import { useThree, type ThreeElements } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { assetUrl } from '../../lib/assetUrl'
 
-const URL = `${import.meta.env.BASE_URL}models/buddha.glb`
+const URL = assetUrl('models/buddha.glb')
 useGLTF.preload(URL)
 
 /**

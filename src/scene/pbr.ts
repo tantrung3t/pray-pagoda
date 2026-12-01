@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 import AVERAGES from './textureAverages.json'
 import { DIAG } from '../lib/diagnostics'
+import { assetUrl, versionUrl } from '../lib/assetUrl'
 
 // Textures are KTX2 (Basis Universal): they stay compressed on the GPU, using several times less
 // video memory than JPEGs. Materials are created at import time with neutral 1x1 placeholders; the
@@ -22,6 +23,9 @@ interface TexSet {
 }
 
 const cache = new Map<string, TexSet>()
+/** Loading manager that adds the version query to files the loaders locate themselves (the Basis transcoder). */
+export const assetManager = new THREE.LoadingManager()
+assetManager.setURLModifier(versionUrl)
 let loader: KTX2Loader | null = null
 const loads: Promise<void>[] = []
 
@@ -33,9 +37,8 @@ function placeholder(r: number, g: number, b: number) {
 const PLACEHOLDER = { color: placeholder(255, 255, 255), normal: placeholder(128, 128, 255), orm: placeholder(255, 255, 0) }
 
 function fetchSet(name: string, set: TexSet) {
-  const base = `${import.meta.env.BASE_URL}textures/${name}/`
   const one = async (map: 'color' | 'normal' | 'orm') => {
-    const t = await loader!.loadAsync(`${base}${map}.ktx2`)
+    const t = await loader!.loadAsync(assetUrl(`textures/${name}/${map}.ktx2`))
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.anisotropy = 8
     t.colorSpace = map === 'color' ? THREE.SRGBColorSpace : THREE.NoColorSpace
@@ -75,7 +78,7 @@ export function ktx2Loader(gl: THREE.WebGLRenderer) {
 /** Call once with the renderer; resolves when every texture set requested so far has loaded. */
 export function initTextures(gl: THREE.WebGLRenderer) {
   if (!loader) {
-    loader = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).detectSupport(gl)
+    loader = new KTX2Loader(assetManager).setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).detectSupport(gl)
     for (const [name, set] of cache) fetchSet(name, set)
   }
   return Promise.all(loads).then(() => undefined)

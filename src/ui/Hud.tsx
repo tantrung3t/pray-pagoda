@@ -7,6 +7,7 @@ import { clearAction, teleport } from '../lib/player'
 import { Joystick, useTouchDevice } from './Joystick'
 import { QUALITY, type Quality } from '../lib/quality'
 import { BUILD_COMMIT, BUILD_TIME, gpuName } from '../lib/buildInfo'
+import { hardReset } from '../lib/updates'
 import { lunarLabel, lunarOccasion, solarToLunar } from '../lib/lunar'
 import { setMuted } from '../lib/audio'
 import { setMusicOn } from '../lib/music'
@@ -129,6 +130,16 @@ export function Hud() {
                   </div>
                   <div>GPU: {gpuName() || 'chưa rõ'}</div>
                 </div>
+                <button
+                  role="menuitem"
+                  className="update-now"
+                  onClick={() => {
+                    s.showToast('Đang tải bản mới nhất…')
+                    void hardReset()
+                  }}
+                >
+                  <span aria-hidden>🔄</span> Cập nhật bản mới nhất
+                </button>
               </div>
             )}
           </div>

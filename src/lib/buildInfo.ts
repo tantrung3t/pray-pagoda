@@ -5,6 +5,8 @@
 export const BUILD_COMMIT = __BUILD_COMMIT__
 /** ISO time this build was made (injected by vite.config.ts). */
 export const BUILD_TIME = __BUILD_TIME__
+/** Unique id of this build, also published as /version.json by the deployment. */
+export const BUILD_ID = __BUILD_ID__
 
 let gpu = ''
 
