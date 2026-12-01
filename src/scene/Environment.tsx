@@ -8,6 +8,7 @@ import { player } from '../lib/player'
 import { QUALITY } from '../lib/quality'
 import { GRADES, gradeOverride } from '../lib/grade'
 import { DIAG } from '../lib/diagnostics'
+import { SS_MACROS } from './shaderSafety'
 
 type Key = [number, string, string, string, number]
 // [hour, zenith, horizon, sun color, sun intensity]
@@ -56,6 +57,7 @@ const nightVert = /* glsl */ `
   }
 `
 const nightFrag = /* glsl */ `
+  ${SS_MACROS}
   uniform vec3 uZenith, uHorizon, uMoon;
   uniform float uNight, uTime;
   varying vec3 vDir;
@@ -71,11 +73,16 @@ const nightFrag = /* glsl */ `
     float md = max(dot(d, uMoon), 0.0);
     col += vec3(0.45, 0.55, 0.85) * (pow(md, 40.0) * 0.35 + pow(md, 6.0) * 0.06);
     // this layer is blended over the day sky with alpha uNight; a NaN would survive even alpha 0
-    if (any(isnan(col)) || any(isinf(col))) col = vec3(0.0);
+    // (by bit pattern: isnan() may be optimised away on Direct3D)
+    col = SS_FIX3(col);
     gl_FragColor = vec4(col, clamp(uNight, 0.0, 1.0));
     #include <colorspace_fragment>
   }
 `
+
+const LIMITS = DIAG.lightLimits
+/** Lowest elevation (sine) the sun light shines from; the visible sun may sit lower. */
+const MIN_LIGHT_ELEVATION = 0.06
 
 export const MOON_DIR = new THREE.Vector3(-0.45, 0.55, -0.7).normalize()
 
@@ -125,7 +132,15 @@ function patchShader(source: string, patches: [string, string][], stage: string)
   return source
 }
 
-function configureSky(sky: Sky, maxRadiance: number) {
+/**
+ * Brightest luminance of the sky copy rendered into the environment map. At dusk the band of sky
+ * around the setting sun reaches ~13 there (measured with __envStats), several times the rest of the
+ * sky: reflected under grazing Fresnel by surfaces in shade it made them glow. Direct sunlight comes
+ * from the directional light; the environment map only needs the sky's colour and soft gradient.
+ */
+const ENV_SKY_MAX_LUMINANCE = 4
+
+function configureSky(sky: Sky, maxRadiance: number, maxLuminance = 0) {
   const u = sky.material.uniforms
   u.turbidity.value = 2.2
   u.rayleigh.value = 1.8
@@ -133,6 +148,11 @@ function configureSky(sky: Sky, maxRadiance: number) {
   u.mieDirectionalG.value = 0.82
   sky.scale.setScalar(1000)
   const max = maxRadiance.toFixed(1)
+  // optional luminance limit that keeps the hue (for the environment-map copy)
+  const lumCap =
+    maxLuminance > 0
+      ? `\t\t\t{ float skyLum = dot( texColor, vec3( 0.2126, 0.7152, 0.0722 ) ); if ( skyLum > ${maxLuminance.toFixed(2)} ) texColor *= ${maxLuminance.toFixed(2)} / skyLum; }\n`
+      : ''
   sky.material.onBeforeCompile = (shader) => {
     shader.vertexShader = patchShader(shader.vertexShader, SKY_VERTEX_PATCHES, 'vertex')
     shader.fragmentShader = patchShader(
@@ -142,15 +162,18 @@ function configureSky(sky: Sky, maxRadiance: number) {
         // last line of defence: no NaN/Inf and no radiance beyond what half-float targets hold safely
         [
           SKY_OUTPUT,
-          `if ( any( isnan( texColor ) ) || any( isinf( texColor ) ) ) texColor = vec3( 0.0 );\n\t\t\ttexColor = clamp( texColor, 0.0, ${max} );\n\t\t\t${SKY_OUTPUT}`,
+          `${SS_MACROS}\n\t\t\ttexColor = SS_FIX3( texColor );\n\t\t\ttexColor = clamp( texColor, 0.0, ${max} );\n${lumCap}\t\t\t${SKY_OUTPUT}`,
         ],
       ],
       'fragment',
     )
   }
-  sky.material.customProgramCacheKey = () => `sky-sanitized-${max}`
+  sky.material.customProgramCacheKey = () => `sky-sanitized-${max}-${maxLuminance}`
   return sky
 }
+
+/** Access to the environment-map scene for HdrProbe (diagnostics). */
+export const envDebug: { current: null | { envScene: THREE.Scene; rt: () => THREE.WebGLRenderTarget | null } } = { current: null }
 
 /**
  * Physical sky (atmospheric scattering) with a day/night cycle. The same sky is rendered into a
@@ -172,7 +195,7 @@ export function DayNightEnvironment() {
   // the visible sky keeps its bright sun disc for bloom, capped well below the half-float maximum
   const sky = useMemo(() => configureSky(new Sky(), 16384), [])
   const env = useMemo(() => {
-    const envSky = configureSky(new Sky(), 64)
+    const envSky = configureSky(new Sky(), 64, LIMITS ? ENV_SKY_MAX_LUMINANCE : 0)
     // The environment map lights and is reflected by every material. The sun disc (and its tight
     // forward-scattering halo) is thousands of times brighter than the rest of the sky: on GPUs with
     // half-float render targets it shows up as white sparkles on leaves, roof edges and hair. Direct
@@ -193,6 +216,7 @@ export function DayNightEnvironment() {
     // development, and the cleanup below would otherwise leave the scene without sky lighting
     env.last.set(9, 9, 9)
     env.lastTime = -1
+    envDebug.current = { envScene: env.envScene, rt: () => env.rt }
     return () => {
       env.rt?.dispose()
       env.rt = null
@@ -214,6 +238,7 @@ export function DayNightEnvironment() {
   const sunColor = useMemo(() => new THREE.Color(), [])
   const sunTarget = useMemo(() => new THREE.Object3D(), [])
   const skySun = useMemo(() => new THREE.Vector3(), [])
+  const lightDir = useMemo(() => new THREE.Vector3(), [])
 
   useFrame((_, dt) => {
     // ease the current hour toward the target hour (shortest way around the 24h clock)
@@ -246,7 +271,8 @@ export function DayNightEnvironment() {
       scene.environment = DIAG.env ? rt.texture : null
     }
     // the sky model outputs low-dynamic-range values, so its light is boosted to a natural sun:sky ratio
-    scene.environmentIntensity = THREE.MathUtils.lerp(0.2, 0.12, world.night)
+    // (never above 1: the environment sky is already normalised, see ENV_SKY_MAX_LUMINANCE)
+    scene.environmentIntensity = Math.min(1, THREE.MathUtils.lerp(0.2, 0.12, world.night))
 
     sample(h, 1, uniforms.uZenith.value)
     sample(h, 2, uniforms.uHorizon.value)
@@ -262,12 +288,17 @@ export function DayNightEnvironment() {
     const s = sun.current
     if (s) {
       const night = world.night > 0.5
-      const dir = night ? MOON_DIR : world.sunDir
+      // Around sunrise and sunset the sun touches the horizon: never light the scene from below it
+      // (that lights roof undersides and soffits that should be in shade), and fade the light out as
+      // the sun reaches the horizon instead of letting it graze every surface at full strength.
+      const dir = night ? MOON_DIR : lightDir.copy(world.sunDir)
+      if (!night && LIMITS) dir.setY(Math.max(dir.y, MIN_LIGHT_ELEVATION)).normalize()
+      const horizonFade = night || !LIMITS ? 1 : THREE.MathUtils.smoothstep(world.sunDir.y, -0.02, 0.06)
       // centre the shadow camera on the player so shadows stay sharp
       sunTarget.position.copy(player.pos)
       s.position.copy(player.pos).addScaledVector(dir, 60)
       s.color.copy(night ? tmpA.set('#9fb4ff') : sunColor)
-      s.intensity = night ? 0.8 * world.night : intensity * 1.05
+      s.intensity = night ? 0.8 * world.night : intensity * 1.05 * horizonFade
     }
     if (hemi.current) {
       // daytime fill: cool skylight from above, warm light bounced off the courtyard from below

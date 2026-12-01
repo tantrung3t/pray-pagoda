@@ -3,6 +3,7 @@ import { GRADES, gradeOverride } from '../lib/grade'
 import { TintEffect } from './TintEffect'
 import { ToneMappingMode } from 'postprocessing'
 import { N8AOPostPass } from 'n8ao'
+import { guardN8AOPass } from './n8aoSafety'
 
 // N8AO encodes its output to sRGB by default ("gammaCorrection"), which is only right when it is the
 // last pass. Here tone mapping and grading come after it, so it must output linear colour, otherwise
@@ -11,6 +12,8 @@ import { N8AOPostPass } from 'n8ao'
 const renderAO = N8AOPostPass.prototype.render
 N8AOPostPass.prototype.render = function (this: { configuration: { gammaCorrection: boolean } }, ...args: Parameters<typeof renderAO>) {
   if (this.configuration.gammaCorrection) this.configuration.gammaCorrection = false
+  // NaN-proof its shaders (see n8aoSafety.ts); N8AO may recreate materials, so check every frame
+  guardN8AOPass(this)
   return renderAO.apply(this, args)
 }
 import { useStore } from '../store'
@@ -34,6 +37,7 @@ import { Player } from './Player'
 import { Physics } from '@react-three/rapier'
 import { PhysicsWorld } from './PhysicsWorld'
 import { SanitizePass } from './SanitizePass'
+import { HdrProbe } from './HdrProbe'
 import { DIAG } from '../lib/diagnostics'
 
 const OUTER_TREES: [number, number, number, number][] = [
@@ -71,11 +75,14 @@ const OFF = DIAG.off
 export function Experience() {
   const quality = useStore((s) => s.quality)
   const q = QUALITY[quality]
+  // ?ao=off|half|full overrides the quality preset (diagnostics)
+  const ao = DIAG.ao ?? q.ao
   const storedGrade = useStore((s) => s.grade)
   const g = GRADES[gradeOverride() ?? storedGrade]
   return (
     <>
       <DayNightEnvironment />
+      {DIAG.probe && <HdrProbe />}
       <CameraRig />
       <Physics gravity={[0, -9.81, 0]} timeStep="vary">
         <PhysicsWorld />
@@ -129,19 +136,19 @@ export function Experience() {
 
       {/* ambient occlusion, bloom on bright lights, filmic AgX tone mapping and SMAA anti-aliasing */}
       <EffectComposer multisampling={0} key={`${quality}-${g.label}`}>
-        {q.ao !== 'off' && !OFF.has('ao') ? (
+        {ao !== 'off' && !OFF.has('ao') ? (
           <N8AO
-            halfRes={q.ao === 'half'}
+            halfRes={ao === 'half'}
             aoRadius={0.9}
             distanceFalloff={1}
             intensity={1.4}
-            quality={q.ao === 'full' ? 'high' : 'medium'}
+            quality={ao === 'full' ? 'high' : 'medium'}
           />
         ) : (
           <></>
         )}
         {/* no NaN, Inf or negative value may reach the bloom blur or the tone mapping */}
-        {DIAG.sanitize ? <SanitizePass /> : <></>}
+        {DIAG.sanitize || DIAG.hot ? <SanitizePass /> : <></>}
         {q.bloom && !OFF.has('bloom') ? <Bloom mipmapBlur intensity={0.55} luminanceThreshold={1.6} luminanceSmoothing={0.4} /> : <></>}
         <ToneMapping mode={g.toneMapping === 'neutral' ? ToneMappingMode.NEUTRAL : ToneMappingMode.ACES_FILMIC} />
         {!OFF.has('grade') ? <BrightnessContrast brightness={g.brightness} contrast={g.contrast} /> : <></>}

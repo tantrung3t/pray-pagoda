@@ -49,13 +49,46 @@ URL switches for narrowing down a rendering problem on a particular device witho
 | `?sanitize=off` | disable the colour guards described below |
 | `?debug=nan` | paint invalid pixels: NaN/Inf magenta, negative yellow, extremely bright cyan (guards off) |
 | `?debug=guarded` | the same detector with the guards on (should show nothing) |
+| `?limits=off` | disable the lighting limits described below (A/B test) |
+| `?ao=off\|half\|full` | ambient occlusion mode, overriding the quality preset (`?off=ao` also switches it off) |
+| `?debug=shadow` | lit surfaces show the raw sun/moon shadow value: white lit, black shadowed, magenta NaN/Inf |
+| `?debug=nanraw` | magenta where a material's lighting is NaN/Inf before any guard, cyan where the shadow lookup is |
+| `?debug=nantest` | injects NaN into every lit surface without direct light; the guards must show it black, not white |
+| `?debug=hot` | over-bright pixels before tone mapping: orange above 4, red above 32 (the rest dim grey) |
+| `?debug=hot&hot=2` | the same with another threshold (orange above `hot`, red above 8 × `hot`) |
+| `?debug=env` | lit surfaces show only their environment (sky) reflection |
+| `?debug=direct` | lit surfaces show only their direct light (sun or moon, lamps) |
 
 Every shader output passes through a guard (`src/scene/shaderSafety.ts`) that turns NaN/Inf and
-negative values into 0 before the final sRGB encoding. The encoding computes `pow(x, 1/2.4)`, which
+negative values into 0 before the final sRGB encoding. NaN/Inf are recognised by their bit pattern
+(`floatBitsToUint(x) & 0x7f800000u`), never with `isnan()` or a comparison: the Direct3D compiler
+behind Chrome on Windows may optimise those away, and Direct3D's `min`/`max` return the non-NaN
+operand, so `clamp(NaN, 0, max)` gives `max`, which a guard based on `isnan()` would turn into white.
+The same test cleans the shadow lookup (NaN counts as shadowed), each light's colour after the shadow,
+the summed reflected light, and N8AO's depth-reconstructed normals, half-resolution upsampling and
+AO values (`src/scene/n8aoSafety.ts`). The encoding computes `pow(x, 1/2.4)`, which
 is undefined for negative `x`: many GPUs return NaN and show it as white, while the software
 renderers used in headless testing return 0. The colour grade pushes the darkest pixels slightly below
 zero, which made shadows white on some machines. `window.__scanGeometry()` (development builds only)
 lists meshes with invalid normals, positions or UVs.
+
+Finite but huge values are bounded as well (`LIGHT_LIMITS` in `shaderSafety.ts`): environment
+radiance reaching a surface is capped at luminance 2, a single light's specular highlight at 16, and
+lighting uses a minimum roughness of 0.08. The sky copy rendered into the environment map is limited
+to luminance 4, and the sun light never shines from below the horizon. Before bloom the image is capped
+at luminance 32, so a single bright speck cannot bloom into a white blob.
+
+With `?debug=hot`, `env` or `direct` the browser console offers two measurements:
+`__hdrStats()` (brightest pixels of the current view before tone mapping, overall, for the sky and for
+lit surfaces in shadow, with the object under the brightest shaded pixel) and `__envStats()` (radiance
+range of the environment sky and of the prefiltered environment map).
+
+Suggested order when white artifacts are reported: `?debug=nanraw` (where does a NaN appear),
+`?debug=shadow`, `?shadows=basic` / `?shadows=vsm` (avoid the hardware shadow comparison),
+`?ao=full` / `?ao=off`, `?env=off`, then `?debug=hot`.
+
+The settings menu (⚙️) shows the build's commit hash and build time, and the GPU that renders the
+scene, so a report can name both.
 
 After a deployment the page reloads itself once when the new service worker takes over, so a test
 always runs the latest build.

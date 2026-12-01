@@ -6,6 +6,7 @@ import { runAction } from '../lib/activities'
 import { clearAction, teleport } from '../lib/player'
 import { Joystick, useTouchDevice } from './Joystick'
 import { QUALITY, type Quality } from '../lib/quality'
+import { BUILD_COMMIT, BUILD_TIME, gpuName } from '../lib/buildInfo'
 import { lunarLabel, lunarOccasion, solarToLunar } from '../lib/lunar'
 import { setMuted } from '../lib/audio'
 import { setMusicOn } from '../lib/music'
@@ -18,6 +19,8 @@ const TIME_OPTIONS: { key: TimeMode; label: string; icon: string }[] = [
   { key: 'dusk', label: 'Hoàng hôn', icon: '🌇' },
   { key: 'night', label: 'Đêm', icon: '🌙' },
 ]
+
+const QUALITY_ORDER: Quality[] = ['high', 'medium', 'low']
 
 function useNow(ms = 1000) {
   const [now, setNow] = useState(Date.now())
@@ -35,6 +38,7 @@ export function Hud() {
   const occasion = lunarOccasion(lunar)
   const [hint, setHint] = useState(true)
   const [travelOpen, setTravelOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const touch = useTouchDevice()
   const [fading, setFading] = useState(false)
   const zone = s.nearZone ? zoneById(s.nearZone) : null
@@ -66,7 +70,10 @@ export function Hud() {
         </div>
         <div className="hud-top-right">
           <div className="travel">
-            <button className={travelOpen ? 'chip icon on' : 'chip icon'} aria-label="Đi nhanh tới" title="Đi nhanh tới" onClick={() => setTravelOpen((o) => !o)}>
+            <button className={travelOpen ? 'chip icon on' : 'chip icon'} aria-label="Đi nhanh tới" title="Đi nhanh tới" onClick={() => {
+                setTravelOpen((o) => !o)
+                setSettingsOpen(false)
+              }}>
               🗺️
             </button>
             {travelOpen && (
@@ -87,19 +94,44 @@ export function Hud() {
               </button>
             ))}
           </div>
-          <button
-            className="chip icon"
-            aria-label={`Chất lượng đồ hoạ: ${QUALITY[s.quality].label}`}
-            title={`Chất lượng đồ hoạ: ${QUALITY[s.quality].label} (bấm để đổi)`}
-            onClick={() => {
-              const order: Quality[] = ['high', 'medium', 'low']
-              const next = order[(order.indexOf(s.quality) + 1) % order.length]
-              s.setQuality(next)
-              s.showToast(`Chất lượng đồ hoạ: ${QUALITY[next].label}`)
-            }}
-          >
-            ⚙️
-          </button>
+          <div className="travel">
+            <button
+              className={settingsOpen ? 'chip icon on' : 'chip icon'}
+              aria-label="Cài đặt"
+              title="Cài đặt"
+              onClick={() => {
+                setSettingsOpen((o) => !o)
+                setTravelOpen(false)
+              }}
+            >
+              ⚙️
+            </button>
+            {settingsOpen && (
+              <div className="travel-menu settings-menu" role="menu">
+                <div className="travel-title">Chất lượng đồ hoạ</div>
+                {QUALITY_ORDER.map((q) => (
+                  <button
+                    key={q}
+                    role="menuitemradio"
+                    aria-checked={s.quality === q}
+                    className={s.quality === q ? 'on' : ''}
+                    onClick={() => {
+                      s.setQuality(q)
+                      s.showToast(`Chất lượng đồ hoạ: ${QUALITY[q].label}`)
+                    }}
+                  >
+                    <span aria-hidden>{s.quality === q ? '●' : '○'}</span> {QUALITY[q].label}
+                  </button>
+                ))}
+                <div className="build-info">
+                  <div>
+                    Phiên bản {BUILD_COMMIT} · {new Date(BUILD_TIME).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}
+                  </div>
+                  <div>GPU: {gpuName() || 'chưa rõ'}</div>
+                </div>
+              </div>
+            )}
+          </div>
           <button
             className={s.music ? 'chip icon' : 'chip icon off'}
             aria-label={s.music ? 'Tắt nhạc thiền' : 'Bật nhạc thiền'}

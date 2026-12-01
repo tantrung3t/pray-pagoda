@@ -12,6 +12,7 @@ import { useStore } from '../store'
 import { QUALITY } from '../lib/quality'
 import { DIAG } from '../lib/diagnostics'
 import { scanScene } from './geometrySafety'
+import { recordGpu } from '../lib/buildInfo'
 
 const SHADOW_TYPES = { off: THREE.PCFShadowMap, basic: THREE.BasicShadowMap, pcf: THREE.PCFShadowMap, vsm: THREE.VSMShadowMap }
 
@@ -51,6 +52,7 @@ export default function SceneCanvas() {
       gl={{ antialias: false, alpha: false, premultipliedAlpha: true, powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
         gl.setClearColor('#120c08', 1)
+        recordGpu(gl.getContext())
         gl.shadowMap.type = SHADOW_TYPES[DIAG.shadows]
         // start the texture downloads as early as possible
         void initTextures(gl)

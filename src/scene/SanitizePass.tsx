@@ -2,21 +2,49 @@ import { useEffect, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import { Effect, EffectPass } from 'postprocessing'
 import { MAX_RADIANCE } from './shaderSafety'
+import { DIAG } from '../lib/diagnostics'
 
 /**
- * Replaces NaN/Inf with 0, clamps the colour to [0, MAX_RADIANCE] and makes the image opaque.
+ * Brightest luminance passed on to bloom and tone mapping. Tone mapping shows anything above ~10 as
+ * white anyway; the cap only keeps a single bright pixel (a sun glint, a lamp seen through leaves) from
+ * blooming into a large white blob. The sun disc still blooms.
+ */
+const BLOOM_INPUT_MAX = 32
+
+/** Luminance above which ?debug=hot paints a pixel orange (and red above 8x this). */
+const HOT = DIAG.hotThreshold.toFixed(3)
+
+/**
+ * Replaces NaN/Inf with 0 (detected by bit pattern, before any clamp), clamps the colour to [0, MAX_RADIANCE], limits its luminance to
+ * BLOOM_INPUT_MAX and makes the image opaque.
  * Runs as its own pass, so the bloom and tone-mapping passes after it never read an invalid value: a
  * single NaN pixel would otherwise be smeared over a large area by the bloom blur.
+ *
+ * With ?debug=hot it also shows where the image is over-bright before tone mapping: pixels whose
+ * luminance exceeds the threshold become orange (red above 8x the threshold), everything else is
+ * shown as a dim grey image.
  */
 class SanitizeEffect extends Effect {
   constructor() {
     super(
       'SanitizeEffect',
       /* glsl */ `
-      float sanitizeChannel(float x) { return (!isnan(x) && abs(x) < 1e30) ? x : 0.0; }
+      // NaN/Inf by bit pattern: isnan() may be optimised away on Direct3D, and clamp(NaN) may return the
+      // upper bound there, which would turn a NaN pixel into the brightest white
+      float sanitizeChannel(float x) { return (floatBitsToUint(x) & 0x7f800000u) == 0x7f800000u ? 0.0 : x; }
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
         vec3 c = vec3(sanitizeChannel(inputColor.r), sanitizeChannel(inputColor.g), sanitizeChannel(inputColor.b));
-        outputColor = vec4(clamp(c, 0.0, ${MAX_RADIANCE.toFixed(1)}), 1.0);
+        c = clamp(c, 0.0, ${MAX_RADIANCE.toFixed(1)});
+        float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        ${DIAG.lightLimits ? `if (lum > ${BLOOM_INPUT_MAX.toFixed(1)}) c *= ${BLOOM_INPUT_MAX.toFixed(1)} / lum;` : ''}
+        ${
+          DIAG.hot
+            ? `if (lum > ${HOT} * 8.0) c = vec3(1.2, 0.0, 0.0);
+        else if (lum > ${HOT}) c = vec3(1.2, 0.5, 0.0);
+        else c = vec3(lum / (1.0 + lum)) * 0.9;`
+            : ''
+        }
+        outputColor = vec4(c, 1.0);
       }`,
     )
   }
