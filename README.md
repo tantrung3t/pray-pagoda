@@ -11,13 +11,23 @@ npm run dev
 ```
 
 Open http://localhost:5173. Production build: `npm run build` (output in `dist/`).
+`npm run typecheck` checks the app and the Worker.
+
+`npm run dev` has no multiplayer API: the app runs solo, exactly as without a network. To try
+multiplayer locally see "Multiplayer" below.
 
 ## Deploy (Cloudflare Workers)
 
-`wrangler.jsonc` serves `dist/` as static assets. In the Cloudflare dashboard, connect the GitHub repo with:
+`wrangler.jsonc` serves `dist/` as static assets and runs a small Worker (`worker/index.ts`) for the
+multiplayer API under `/api/*`. In the Cloudflare dashboard, the GitHub repo is connected with:
 
 - Build command: `npm run build`
 - Deploy command: `npx wrangler deploy`
+
+Nothing has to change in the dashboard for multiplayer: `npx wrangler deploy` bundles `worker/index.ts`
+(the `main` entry) together with the assets, creates the Durable Object classes from the `migrations` in
+`wrangler.jsonc` on the first deploy, and binds them. Both classes are SQLite-backed, the only kind the
+Workers Free plan offers. `wrangler` is a devDependency, so `npx wrangler deploy` uses the pinned version.
 
 ## MVP features
 
@@ -34,6 +44,122 @@ Open http://localhost:5173. Production build: `npm run build` (output in `dist/`
 - **Night lighting**: the lamps are lit from dusk. Warm point lights (8 on high quality, 6 on medium, 3 on low; never shadow-casting) are shared by the lamps nearest the view and fade between them, so the light count, and with it every shader, stays fixed; every lamp also paints a soft pool of light on the ground at no lighting cost. Cool moonlight fills the rest. The lamp brightness can be adjusted in ⚙️ ("Độ sáng đèn").
 - **Lunar calendar**: lunar date, sexagenary year, full moon / new moon and festivals (Buddha's Birthday, Vu Lan...).
 - **Audio**: bell, wooden fish, wind, birds by day, crickets by night, flowing water near the pond and river, and generative meditation music (zither, bamboo flute, singing bowls), all synthesized with Web Audio (no audio files).
+
+## Multiplayer (presence and chat)
+
+Visitors who enter a name on the start screen ("Tên của bạn") see each other walk around the pagoda and
+can chat. There are no accounts or passwords, and **no chat history is stored anywhere**: the server
+relays each message and forgets it, and a client only shows what it received while online. Leaving the
+name empty means **solo mode** (no connection at all), as before.
+
+### Architecture
+
+```
+browser ──WebSocket /api/room?room=N──▶ Worker (worker/index.ts) ──▶ Durable Object PagodaRoom "room-N"
+        ──GET /api/presence─────────▶ Worker ──▶ Durable Object PagodaLobby "lobby" (head counts only)
+```
+
+- **Static assets** are served by Cloudflare as before. `assets.run_worker_first: ["/api/*"]` sends only
+  `/api/*` to the Worker; every other path is served from `dist/` with the SPA fallback.
+- **Rooms** are Durable Objects named `room-1` … `room-20`, up to 10 players each. The client tries
+  `room-1`; a full room accepts the socket, answers `{"t":"full"}` and closes it (code 4000), and the client
+  goes straight on to the next room. Room numbers are chosen by the client, so no lobby round trip is
+  needed to join.
+- **WebSocket Hibernation API**: `ctx.acceptWebSocket`, `webSocketMessage`, `webSocketClose`. Each
+  player's state (name, look, position, animation, rate-limit counters) lives in its socket attachment
+  (`serializeAttachment` / `deserializeAttachment`), so an idle room can be evicted from memory while its
+  sockets stay open. Nothing is written to storage by a room.
+- **Location**: the players are mostly in Vietnam, so every object is created with
+  `env.ROOMS.getByName(name, { locationHint: 'apac' })` (`getByName` is `idFromName` + `get`, see
+  `DurableObjectNamespaceGetDurableObjectOptions` in `@cloudflare/workers-types`; valid hints are `wnam`,
+  `enam`, `sam`, `weur`, `eeur`, `apac`, `apac-ne`, `apac-se`, `oc`, `afr`, `me`). A hint only applies when an
+  object is first created; an existing object stays where it is.
+- **Ping**: every 5 s, only while the tab is visible, the client sends the text `ping`. The room has
+  `setWebSocketAutoResponse(ping → pong)`, so Cloudflare answers without waking the object (an idle room
+  keeps hibernating). The round trip is shown next to the head count, e.g. "• 3 người · 45 ms".
+- **PagodaLobby** keeps one number per room (written when someone joins or leaves, and every 5 minutes while
+  a room is active) for "Đang có N người trong chùa" on the start screen (`GET /api/presence`). Entries older
+  than 15 minutes are ignored, so the count can be a little low when everyone in a room has been idle a
+  long time.
+
+### Protocol (version 1, JSON, `src/net/protocol.ts`)
+
+Client → server:
+
+| Message | Meaning |
+| --- | --- |
+| `{"t":"join","v":1,"n":name,"l":look}` | first message; `v` is the protocol version, `l` the robe colour 0–9 |
+| `{"t":"s","x","y","z","r","a","k"?,"ts"}` | own state: position (cm), yaw `r` (0.01 rad), animation `a` (`idle walk pray bow sit crouch toss ring`), seconds into the current action `k`, sender clock `ts` (ms) |
+| `{"t":"c","m":text}` | chat message |
+| `{"t":"e","k":kind,"d":data}` | reserved for phase 3 (flower lanterns, wishes, bell, incense); answered with `err unsupported` for now |
+| `ping` (plain text) | answered `pong` by the runtime |
+
+Server → client:
+
+| Message | Meaning |
+| --- | --- |
+| `{"t":"welcome","v":1,"id","room","n","p":[players]}` | joined; `n` is the final (unique) name; a player is `{i,n,l,x,y,z,r,a,k?}` |
+| `{"t":"j","p":player}` / `{"t":"l","i":id}` | someone joined / left |
+| `{"t":"s","i":id,…state}` | another player's state, relayed at once (no batching) |
+| `{"t":"c","i":id,"m":text,"at":ms}` | chat, to everyone including the sender (who thus sees the masked text) |
+| `{"t":"full","room":n}` | room full, socket is closed (4000) |
+| `{"t":"err","c":code,"m":text}` | `rate`, `long`, `empty`, `bad`, `version`, `unsupported`; `m` is Vietnamese and shown in the chat log |
+
+Sending: state only when it changed, at most ~8 per second while moving, an animation change at once.
+There is no periodic repeat of an unchanged state: WebSocket delivery is reliable and ordered, so the last
+state always arrives, and a heartbeat from idle players would keep every room awake (and cost Durable
+Object requests); the ping keeps the connection alive instead. `IDLE_HEARTBEAT` in
+`src/net/connection.ts` turns a repeat on if ever needed.
+
+### Limits and validation (server side)
+
+- Name: control characters removed, whitespace folded, trimmed, 1–20 characters (empty → "Phật tử"),
+  profanity-masked, and made unique in the room (case-insensitive) by appending ` #NN`.
+- Chat: 1–140 characters, a token bucket of 3 messages refilled at 1 per second per socket; extra messages
+  are dropped with a polite `err`. A small Vietnamese + English word list (`worker/profanity.ts`) replaces
+  matches with `***`. Clients render all chat as plain text, never HTML.
+- Positions are clamped to the play area (`PLAY_AREA` in `src/lib/navigation.ts`, mirrored as `NET_AREA`
+  in `src/net/protocol.ts`), yaw is normalised.
+- Messages over 1 KB close the socket (1009); more than 30 messages per second (1008) or 8 malformed
+  messages (1008) close it too. A socket that does not `join` within 15 s, or sends nothing (not even a ping)
+  for 5 minutes, is closed.
+
+### Client (`src/net/`, `src/scene/RemotePlayers.tsx`, `src/ui/Chat.tsx`)
+
+- The local player is never delayed by the network: movement stays local and is only reported.
+- Other players are drawn with the procedural visitor figure in their robe colour (shared geometries and
+  materials, no physics), with the local player's poses (`src/scene/visitorPose.ts`).
+- Interpolation (`src/net/remotes.ts`): states are placed on the receiver's clock using the sender's `ts`
+  (so network jitter does not distort their spacing) and rendered with an adaptive delay of
+  2 × the measured update interval + jitter, clamped to 60–150 ms (at ~8 updates/s this is 150 ms). A late
+  update is extrapolated for at most 150 ms, then held; a larger correction is eased in over ~150 ms; a jump of
+  more than 4 m (teleport) snaps.
+- Reconnect: the first retry is immediate, then 1, 2, 4, 8, 15, 30 s (± 20 %). When the server cannot be
+  reached the app simply stays solo. On a server without the API (plain `vite`), `/api/presence` answers
+  with the page itself and no WebSocket is attempted.
+- Chat: Enter (or 💬) opens the input, Enter sends, Esc closes; movement keys do nothing while typing. A
+  message shows as a speech bubble over the sender's head (also your own) for ~6 s, longer for long
+  messages, and in a collapsible log of the last 30 lines. Clicking a name tag or a name in the log mutes
+  that player for this session ("Tắt tiếng").
+- The service worker never handles `/api/*` (WebSockets never pass through a service worker anyway).
+- Only the display name and robe colour are saved in the browser (`localStorage` key `chua-ao-net`).
+
+### Local development with multiplayer
+
+```bash
+npm run build && npx wrangler dev                  # app + API on http://localhost:8787 (local Durable Objects)
+# or, with hot reload: keep `npx wrangler dev` running and in a second terminal
+VITE_API_PROXY=http://127.0.0.1:8787 npm run dev   # Vite forwards /api (and its WebSockets) to wrangler
+```
+
+Open the page in two browser windows (e.g. one private) with different names.
+
+### Cost on the Workers Free plan
+
+Every message a client sends wakes its room and counts towards the Durable Object request allowance
+(Cloudflare bills incoming WebSocket messages at a reduced ratio); messages the server sends do not. One
+walking player sends ~8 messages per second, an idle one none, and pings are answered without waking the
+room. Check the current Free plan limits in the Cloudflare dashboard if rooms are busy for many hours a day.
 
 ## Rendering diagnostics
 
@@ -204,7 +330,15 @@ src/
     CameraRig.tsx      orbit camera + fly-to
     Player.tsx         player character: input, Rapier character controller, poses, zone detection
     PhysicsWorld.tsx   Rapier colliders: ground, buildings, obstacles, water edges, NPCs
-  ui/                  intro screen, HUD (context prompt, quick travel), activity panels
+  ui/                  intro screen, HUD (context prompt, quick travel), activity panels, chat (Chat.tsx)
+  net/
+    protocol.ts        multiplayer messages, limits and validation (shared with the Worker)
+    connection.ts      WebSocket connection, room probing, reconnect, ping, state reporting
+    remotes.ts         buffering and interpolation of the other players
+    store.ts           multiplayer UI state (players, chat log, mutes)
+worker/
+  index.ts             Cloudflare Worker: /api/room (PagodaRoom Durable Objects), /api/presence (PagodaLobby)
+  profanity.ts         small Vietnamese + English profanity mask
 ```
 
 Characters can use rigged Mixamo models and animations: see [docs/CHARACTERS.md](docs/CHARACTERS.md). Without them the procedural figures are used.
