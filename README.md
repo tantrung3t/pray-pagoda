@@ -31,6 +31,7 @@ Open http://localhost:5173. Production build: `npm run build` (output in `dist/`
 - **Monks (NPCs)**: a novice sweeping fallen banyan leaves with a bamboo broom (the leaves really get pushed around and keep falling), the abbot walking the courtyard with prayer beads and bowing before the main hall, and a novice reading a sutra under the old banyan tree. Click any of them for a short word.
 - **Sutra chanting**: Heart Sutra (Sino-Vietnamese transliteration), words highlight in time with the wooden fish, adjustable tempo.
 - **Day/night cycle**: follows the real clock or a chosen preset (dawn, day, dusk, night). Stars, moon, glowing lanterns and fireflies at night; lotus flowers open in the morning and close in the evening.
+- **Night lighting**: the lamps are lit from dusk. Warm point lights (8 on high quality, 6 on medium, 3 on low; never shadow-casting) are shared by the lamps nearest the view and fade between them, so the light count, and with it every shader, stays fixed; every lamp also paints a soft pool of light on the ground at no lighting cost. Cool moonlight fills the rest. The lamp brightness can be adjusted in ⚙️ ("Độ sáng đèn").
 - **Lunar calendar**: lunar date, sexagenary year, full moon / new moon and festivals (Buddha's Birthday, Vu Lan...).
 - **Audio**: bell, wooden fish, wind, birds by day, crickets by night, flowing water near the pond and river, and generative meditation music (zither, bamboo flute, singing bowls), all synthesized with Web Audio (no audio files).
 
@@ -198,6 +199,7 @@ src/
     WaterMaterial.tsx  shared water shader
     Nature.tsx         trees, bamboo, mountains, fireflies, rocks
     Environment.tsx    sky, lighting and fog across the day
+    LampLights.tsx     night lamp lights: a fixed pool of point lights and painted light pools
     shaderSafety.ts    global shader guards against NaN / negative colours (see below)
     CameraRig.tsx      orbit camera + fly-to
     Player.tsx         player character: input, Rapier character controller, poses, zone detection

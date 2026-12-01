@@ -13,6 +13,8 @@ export const world = {
   sunDir: new THREE.Vector3(0.5, 0.8, -0.3),
   /** 0..1 moon fullness (1 = full moon) */
   moonFull: 1,
+  /** 0 = lamps off, 1 = lamps fully lit; they come on at dusk, before `night` rises */
+  lamps: 0,
 }
 
 export type TimeMode = 'auto' | 'dawn' | 'day' | 'dusk' | 'night'
@@ -46,4 +48,6 @@ export function updateWorld(hour: number) {
   world.sunDir.set(Math.cos(a) * 0.85, elev, 0.55).normalize()
   world.night = smooth(0.12, -0.18, elev)
   world.golden = (1 - smooth(0.0, 0.35, Math.abs(elev))) * (1 - world.night)
+  // lamps are lit while the sun is still a little above the horizon (about half strength at the dusk preset)
+  world.lamps = smooth(0.24, -0.02, elev)
 }

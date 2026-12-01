@@ -3,8 +3,8 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Roof } from './Roof'
 import { M, plaqueTexture, verticalTexture } from './materials'
-import { world } from '../lib/world'
 import { onGroundClick } from './groundClick'
+import { lampLevel, lanternGlowMaterial } from './LampLights'
 
 export function Column({ position, height, radius = 0.17, material = M.lacquer }: { position: [number, number, number]; height: number; radius?: number; material?: THREE.Material }) {
   return (
@@ -47,7 +47,8 @@ export function Lantern({ position, scale = 1 }: { position: [number, number, nu
   const seed = useMemo(() => Math.random() * 10, [])
   const ref = useRef<THREE.Group>(null)
   useFrame(({ clock }) => {
-    mat.emissiveIntensity = 0.15 + world.night * (1.5 + Math.sin(clock.elapsedTime * 3 + seed) * 0.1)
+    // lit from dusk; bright enough at night for the bloom to give the paper a soft halo
+    mat.emissiveIntensity = 0.15 + Math.min(lampLevel(), 1.5) * (1.9 + Math.sin(clock.elapsedTime * 3 + seed) * 0.12)
     if (ref.current) ref.current.rotation.z = Math.sin(clock.elapsedTime * 0.8 + seed) * 0.04
   })
   return (
@@ -500,9 +501,8 @@ export function StoneLantern({ position }: { position: [number, number, number] 
           <boxGeometry args={[0.06, 0.24, 0.06]} />
         </mesh>
       ))}
-      <mesh position={[0, 1.17, 0]} userData={{ glow: true }}>
+      <mesh position={[0, 1.17, 0]} material={lanternGlowMaterial}>
         <boxGeometry args={[0.22, 0.18, 0.22]} />
-        <meshBasicMaterial color={[2.4, 1.5, 0.7]} toneMapped={false} />
       </mesh>
       <mesh position={[0, 1.38, 0]} material={M.stonePlain} castShadow>
         <coneGeometry args={[0.42, 0.24, 4]} />

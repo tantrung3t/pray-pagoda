@@ -298,13 +298,14 @@ export function DayNightEnvironment() {
       sunTarget.position.copy(player.pos)
       s.position.copy(player.pos).addScaledVector(dir, 60)
       s.color.copy(night ? tmpA.set('#9fb4ff') : sunColor)
-      s.intensity = night ? 0.8 * world.night : intensity * 1.05 * horizonFade
+      s.intensity = night ? 1.05 * world.night : intensity * 1.05 * horizonFade
     }
     if (hemi.current) {
-      // daytime fill: cool skylight from above, warm light bounced off the courtyard from below
-      hemi.current.color.set('#cfdcf2')
-      hemi.current.groundColor.set('#b08860').lerp(tmpA.set('#1a1814'), world.night)
-      hemi.current.intensity = THREE.MathUtils.lerp(0.2, 0.35, world.night)
+      // daytime fill: cool skylight from above, warm light bounced off the courtyard from below;
+      // at night a cool blue moonlit sky, so the shade stays readable and contrasts with the warm lamps
+      hemi.current.color.set('#cfdcf2').lerp(tmpA.set('#a3b8ec'), world.night)
+      hemi.current.groundColor.set('#b08860').lerp(tmpA.set('#24211c'), world.night)
+      hemi.current.intensity = THREE.MathUtils.lerp(0.2, 0.62, world.night)
     }
     if (moonMat.current) moonMat.current.opacity = world.night
   })

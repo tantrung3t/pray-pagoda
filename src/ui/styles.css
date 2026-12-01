@@ -222,6 +222,10 @@ textarea {
 .travel-menu button:hover { background: rgba(232, 193, 94, 0.15); }
 .travel-menu button.on { color: var(--gold); }
 .settings-menu { min-width: 240px; max-width: 320px; }
+.lamp-slider { display: flex; align-items: center; gap: 10px; padding: 4px 10px 8px; font-size: 14px; }
+.lamp-slider input { flex: 1; min-width: 0; accent-color: var(--gold); }
+.lamp-slider output { min-width: 3.2em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.settings-menu label.travel-title { display: block; margin-top: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
 .build-info {
   margin-top: 6px; padding: 8px 10px 4px; border-top: 1px solid var(--line); font-size: 11.5px; line-height: 1.5;
   color: var(--muted); user-select: text; -webkit-user-select: text; overflow-wrap: anywhere;

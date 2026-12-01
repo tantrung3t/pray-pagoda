@@ -10,7 +10,7 @@ function statueVariant(): StatueVariant | null {
   const q = new URLSearchParams(location.search).get('statue')
   return q && q in VARIANTS ? (q as StatueVariant) : null
 }
-import { world } from '../lib/world'
+import { lampLevel } from './LampLights'
 
 function Candle({ position }: { position: [number, number, number] }) {
   const flame = useRef<THREE.Mesh>(null)
@@ -39,7 +39,8 @@ export function Altar({ position }: { position: [number, number, number] }) {
   const light = useRef<THREE.PointLight>(null)
   const spotTarget = useMemo(() => new THREE.Object3D(), [])
   useFrame(({ clock }) => {
-    if (light.current) light.current.intensity = 9 + Math.sin(clock.elapsedTime * 9) * 0.6 + world.night * 6
+    // candle light, stronger once the lamps are lit so the hall glows out through its doors at night
+    if (light.current) light.current.intensity = 9 + Math.sin(clock.elapsedTime * 9) * 0.6 + Math.min(lampLevel(), 1.5) * 10
   })
   return (
     <group position={position}>

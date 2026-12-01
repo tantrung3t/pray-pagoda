@@ -30,7 +30,8 @@ import { WishTree } from './WishTree'
 import { Npcs } from './npc/Npcs'
 import { StaticMerge } from './StaticMerge'
 import { Undergrowth, type ModelName } from './Vegetation'
-import { POND } from '../lib/layout'
+import { POND, STONE_LANTERNS } from '../lib/layout'
+import { LampLights } from './LampLights'
 import { Ground } from './Ground'
 import { DayNightEnvironment } from './Environment'
 import { CameraRig } from './CameraRig'
@@ -85,6 +86,8 @@ export function Experience() {
   return (
     <>
       <DayNightEnvironment />
+      {/* warm point lights shared by the lamps nearest the view, and painted light pools under every lamp */}
+      <LampLights />
       {DIAG.probe && <HdrProbe />}
       <CameraRig />
       <Physics gravity={[0, -9.81, 0]} timeStep="vary">
@@ -104,8 +107,9 @@ export function Experience() {
         </MainHall>
         <Gate position={[0, 0, 17]} />
         {/* stone lanterns along the approach and the courtyard */}
-        {[21, 26, 31, 36].flatMap((z) => [-2.4, 2.4].map((x) => <StoneLantern key={`a${x}${z}`} position={[x, 0, z]} />))}
-        {[13.5, 4, -4].flatMap((z) => [-7.2, 7.2].map((x) => <StoneLantern key={`c${x}${z}`} position={[x, 0, z]} />))}
+        {STONE_LANTERNS.map(([x, z]) => (
+          <StoneLantern key={`${x},${z}`} position={[x, 0, z]} />
+        ))}
       </StaticMerge>
       <IncenseBurner position={[0, 0, -1.5]} />
       <StaticMerge>

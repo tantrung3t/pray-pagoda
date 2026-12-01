@@ -6,6 +6,7 @@ import { WaterMaterial } from './WaterMaterial'
 import { petalGeom } from './LotusPond'
 import { SpeechBubble } from './SpeechBubble'
 import { onGroundClick } from './groundClick'
+import { lanternGlowMaterial } from './LampLights'
 import { StaticMerge } from './StaticMerge'
 import { DOCK, RIVER, RIVER_FLOW, lanternPosition, riverZ } from '../lib/river'
 import { world } from '../lib/world'
@@ -117,12 +118,10 @@ function Dock() {
             <boxGeometry args={[0.06, 0.18, 0.06]} />
           </mesh>
         ))}
-        <mesh position={[0, 1.12, 0]}>
+        {/* its light over the landing comes from the lamp light pool (LampLights.tsx) */}
+        <mesh position={[0, 1.12, 0]} material={lanternGlowMaterial}>
           <boxGeometry args={[0.2, 0.14, 0.2]} />
-          <meshBasicMaterial color={[3, 1.8, 0.8]} toneMapped={false} />
         </mesh>
-        {/* warm glow of the stone lantern over the landing */}
-        <pointLight position={[0, 1.15, 0]} color="#ffb066" intensity={6} distance={12} decay={1.6} />
         <mesh position={[0, 1.235, 0]} material={M.stonePlain}>
           <boxGeometry args={[0.44, 0.05, 0.44]} />
         </mesh>

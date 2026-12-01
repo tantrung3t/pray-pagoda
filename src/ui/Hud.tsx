@@ -124,6 +124,22 @@ export function Hud() {
                     <span aria-hidden>{s.quality === q ? '●' : '○'}</span> {QUALITY[q].label}
                   </button>
                 ))}
+                <label className="travel-title" htmlFor="lamp-brightness">
+                  Độ sáng đèn
+                </label>
+                <div className="lamp-slider">
+                  <span aria-hidden>🏮</span>
+                  <input
+                    id="lamp-brightness"
+                    type="range"
+                    min={0.25}
+                    max={2}
+                    step={0.05}
+                    value={Number.isFinite(s.lampBrightness) ? s.lampBrightness : 1}
+                    onChange={(e) => s.setLampBrightness(Number(e.target.value))}
+                  />
+                  <output htmlFor="lamp-brightness">{Math.round((Number.isFinite(s.lampBrightness) ? s.lampBrightness : 1) * 100)}%</output>
+                </div>
                 <div className="build-info">
                   <div>
                     Phiên bản {BUILD_COMMIT} · {new Date(BUILD_TIME).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}

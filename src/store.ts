@@ -55,6 +55,8 @@ interface State {
   quality: Quality
   grade: Grade
   timeMode: TimeMode
+  /** brightness of the lamps at night, a multiplier (1 = default) */
+  lampBrightness: number
   /** activity zone the player is standing in */
   nearZone: ZoneId | null
   /** whether the player character is sitting (meditating, chanting...) */
@@ -74,6 +76,7 @@ interface State {
   setQuality: (q: Quality) => void
   setGrade: (g: Grade) => void
   setTimeMode: (m: TimeMode) => void
+  setLampBrightness: (v: number) => void
   setNearZone: (z: ZoneId | null) => void
   setSitting: (on: boolean) => void
   setPanel: (p: Panel) => void
@@ -97,6 +100,7 @@ export const useStore = create<State>()(
       quality: defaultQuality(),
       grade: 'natural',
       timeMode: 'auto',
+      lampBrightness: 1,
       nearZone: null,
       sitting: false,
       panel: null,
@@ -114,6 +118,7 @@ export const useStore = create<State>()(
       setQuality: (quality) => set({ quality }),
       setGrade: (grade) => set({ grade }),
       setTimeMode: (timeMode) => set({ timeMode }),
+      setLampBrightness: (v) => set({ lampBrightness: Number.isFinite(v) ? Math.min(2, Math.max(0.25, v)) : 1 }),
       setNearZone: (nearZone) => set({ nearZone }),
       setSitting: (sitting) => set({ sitting }),
       setPanel: (panel) => set({ panel }),
@@ -165,7 +170,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'chua-ao',
-      partialize: (s) => ({ sound: s.sound, music: s.music, quality: s.quality, grade: s.grade, timeMode: s.timeMode, incense: s.incense, offerings: s.offerings, lanterns: s.lanterns, wishes: s.wishes }),
+      partialize: (s) => ({ sound: s.sound, music: s.music, quality: s.quality, grade: s.grade, timeMode: s.timeMode, lampBrightness: s.lampBrightness, incense: s.incense, offerings: s.offerings, lanterns: s.lanterns, wishes: s.wishes }),
     },
   ),
 )

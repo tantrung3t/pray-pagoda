@@ -13,3 +13,11 @@ export const BELL_TOWER = new THREE.Vector3(-13, 0, 2)
 /** Main hall: centre, half extents of the raised platform and its floor height. */
 export const HALL = { x: 0, z: -12, halfW: 9, halfD: 6.5, floorY: 0.8 }
 export const GATE_Z = 17
+
+/** Stone lanterns (den da): along the approach outside the gate, around the courtyard, by the banyan and the lotus pond. */
+export const STONE_LANTERNS: [x: number, z: number][] = [
+  ...[21, 26, 31, 36].flatMap((z): [number, number][] => [[-2.4, z], [2.4, z]]),
+  ...[13.5, 4, -4].flatMap((z): [number, number][] => [[-7.2, z], [7.2, z]]),
+  [-9.2, 8.4],
+  [13.5, 9],
+]
