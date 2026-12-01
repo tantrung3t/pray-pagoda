@@ -14,7 +14,8 @@ import { DIAG } from '../lib/diagnostics'
 import { scanScene } from './geometrySafety'
 import { recordGpu } from '../lib/buildInfo'
 
-const SHADOW_TYPES = { off: THREE.PCFShadowMap, basic: THREE.BasicShadowMap, pcf: THREE.PCFShadowMap, vsm: THREE.VSMShadowMap }
+// pcfsafe renders a basic (non-comparison) depth map and filters it in the shader, see shaderSafety.ts
+const SHADOW_TYPES = { off: THREE.PCFShadowMap, basic: THREE.BasicShadowMap, pcf: THREE.PCFShadowMap, pcfsafe: THREE.BasicShadowMap, vsm: THREE.VSMShadowMap }
 
 /** Performance overlay (FPS, draw calls, GPU time), loaded only when the URL contains ?perf. */
 const Perf = lazy(() => import('r3f-perf').then((m) => ({ default: m.Perf })))

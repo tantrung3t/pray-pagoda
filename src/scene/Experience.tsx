@@ -1,6 +1,7 @@
-import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { GRADES, gradeOverride } from '../lib/grade'
 import { TintEffect } from './TintEffect'
+import { GradeEffect } from './GradeEffect'
 import { ToneMappingMode } from 'postprocessing'
 import { N8AOPostPass } from 'n8ao'
 import { guardN8AOPass } from './n8aoSafety'
@@ -37,6 +38,7 @@ import { Player } from './Player'
 import { Physics } from '@react-three/rapier'
 import { PhysicsWorld } from './PhysicsWorld'
 import { SanitizePass } from './SanitizePass'
+import { AntiAliasing, FinalGuard, PostProbe } from './postSafety'
 import { HdrProbe } from './HdrProbe'
 import { DIAG } from '../lib/diagnostics'
 
@@ -134,7 +136,7 @@ export function Experience() {
       <Fireflies center={[-4, 0, 6]} radius={10} count={30} />
       <Fireflies center={[0, 0, 52]} radius={14} count={45} />
 
-      {/* ambient occlusion, bloom on bright lights, filmic AgX tone mapping and SMAA anti-aliasing */}
+      {/* ambient occlusion, bloom on bright lights, filmic tone mapping, grading, guarded SMAA and a final guard */}
       <EffectComposer multisampling={0} key={`${quality}-${g.label}`}>
         {ao !== 'off' && !OFF.has('ao') ? (
           <N8AO
@@ -150,12 +152,29 @@ export function Experience() {
         {/* no NaN, Inf or negative value may reach the bloom blur or the tone mapping */}
         {DIAG.sanitize || DIAG.hot ? <SanitizePass /> : <></>}
         {q.bloom && !OFF.has('bloom') ? <Bloom mipmapBlur intensity={0.55} luminanceThreshold={1.6} luminanceSmoothing={0.4} /> : <></>}
+        {/* ?debug=post: a probe after each stage (SMAA/FXAA always run first in their pass, see postSafety.tsx) */}
+        {DIAG.post ? <PostProbe stage={0} /> : <></>}
         <ToneMapping mode={g.toneMapping === 'neutral' ? ToneMappingMode.NEUTRAL : ToneMappingMode.ACES_FILMIC} />
-        {!OFF.has('grade') ? <BrightnessContrast brightness={g.brightness} contrast={g.contrast} /> : <></>}
-        {!OFF.has('grade') ? <HueSaturation saturation={g.saturation} /> : <></>}
-        {!OFF.has('grade') ? <TintEffect tint={g.tint} /> : <></>}
-        {!OFF.has('smaa') ? <SMAA /> : <></>}
+        {DIAG.post ? <PostProbe stage={1} /> : <></>}
+        {OFF.has('grade') ? (
+          <></>
+        ) : DIAG.postGuard ? (
+          // brightness/contrast, saturation and tint, NaN-checked and clamped to [0, 1] (see GradeEffect.tsx)
+          <GradeEffect brightness={g.brightness} contrast={g.contrast} saturation={g.saturation} tint={g.tint} />
+        ) : (
+          // ?postguard=off: the former, unclamped stock effects (for comparison)
+          <>
+            <BrightnessContrast brightness={g.brightness} contrast={g.contrast} />
+            <HueSaturation saturation={g.saturation} />
+            <TintEffect tint={g.tint} />
+          </>
+        )}
+        {DIAG.post ? <PostProbe stage={2} /> : <></>}
+        <AntiAliasing mode={OFF.has('smaa') ? 'off' : DIAG.aa} forceZeroWeights={DIAG.smaaZero} />
         {!OFF.has('vignette') ? <Vignette offset={0.3} darkness={0.42} /> : <></>}
+        {DIAG.post ? <PostProbe stage={3} /> : <></>}
+        {/* last line of defence: NaN/Inf become 0 and the colour is clamped to [0, 1] before the sRGB encoding */}
+        {DIAG.postGuard || DIAG.post ? <FinalGuard debugPost={DIAG.post} /> : <></>}
       </EffectComposer>
     </>
   )

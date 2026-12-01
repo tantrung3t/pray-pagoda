@@ -20,9 +20,10 @@ const HOT = DIAG.hotThreshold.toFixed(3)
  * Runs as its own pass, so the bloom and tone-mapping passes after it never read an invalid value: a
  * single NaN pixel would otherwise be smeared over a large area by the bloom blur.
  *
- * With ?debug=hot it also shows where the image is over-bright before tone mapping: pixels whose
- * luminance exceeds the threshold become orange (red above 8x the threshold), everything else is
- * shown as a dim grey image.
+ * With ?debug=hot it shows the luminance before tone mapping in bands of distinct colours: below 0.5
+ * dark grey, 0.5-2 blue, 2 to the threshold green, above it orange, above 8x the threshold red, and
+ * NaN/Inf magenta. No band is shown as white or light grey, so a white pixel in this view comes from
+ * after this pass.
  */
 class SanitizeEffect extends Effect {
   constructor() {
@@ -33,15 +34,22 @@ class SanitizeEffect extends Effect {
       // upper bound there, which would turn a NaN pixel into the brightest white
       float sanitizeChannel(float x) { return (floatBitsToUint(x) & 0x7f800000u) == 0x7f800000u ? 0.0 : x; }
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+        bool bad = (floatBitsToUint(inputColor.r) & 0x7f800000u) == 0x7f800000u
+          || (floatBitsToUint(inputColor.g) & 0x7f800000u) == 0x7f800000u
+          || (floatBitsToUint(inputColor.b) & 0x7f800000u) == 0x7f800000u;
         vec3 c = vec3(sanitizeChannel(inputColor.r), sanitizeChannel(inputColor.g), sanitizeChannel(inputColor.b));
         c = clamp(c, 0.0, ${MAX_RADIANCE.toFixed(1)});
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
         ${DIAG.lightLimits ? `if (lum > ${BLOOM_INPUT_MAX.toFixed(1)}) c *= ${BLOOM_INPUT_MAX.toFixed(1)} / lum;` : ''}
         ${
           DIAG.hot
-            ? `if (lum > ${HOT} * 8.0) c = vec3(1.2, 0.0, 0.0);
-        else if (lum > ${HOT}) c = vec3(1.2, 0.5, 0.0);
-        else c = vec3(lum / (1.0 + lum)) * 0.9;`
+            ? `// luminance bands in clearly distinct colours (they pass through tone mapping and the grade)
+        if (bad) c = vec3(1.5, 0.0, 1.5);
+        else if (lum > ${HOT} * 8.0) c = vec3(1.5, 0.0, 0.0);
+        else if (lum > ${HOT}) c = vec3(1.5, 0.45, 0.0);
+        else if (lum > 2.0) c = vec3(0.0, 0.9, 0.0);
+        else if (lum > 0.5) c = vec3(0.0, 0.15, 1.2);
+        else c = vec3(0.03 + 0.1 * lum);`
             : ''
         }
         outputColor = vec4(c, 1.0);

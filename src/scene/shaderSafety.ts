@@ -96,6 +96,37 @@ const COLOR_DEBUG = /* glsl */ `
 	}
 `
 
+// ?debug=preencode: the value about to be sRGB-encoded by a postprocessing pass (ENCODE_OUTPUT is
+// defined only in postprocessing's materials), before the colour guard: NaN/Inf magenta, negative yellow
+const PRE_ENCODE_DEBUG = /* glsl */ `
+#ifdef ENCODE_OUTPUT
+	{
+		vec4 peC = gl_FragColor;
+		if ( SS_BAD3( peC.rgb ) ) gl_FragColor = vec4( 1.0, 0.0, 1.0, 1.0 );
+		else if ( min( peC.r, min( peC.g, peC.b ) ) < 0.0 ) gl_FragColor = vec4( 1.0, 1.0, 0.0, 1.0 );
+	}
+#endif
+`
+
+/**
+ * NaN-free sRGB encoding, replacing three's sRGBTransferOETF (which linearToOutputTexel calls for every
+ * material and every postprocessing pass that renders to the screen). Three's version is
+ * mix( pow( c, 1/2.4 ) * 1.055 - 0.055, c * 12.92, c <= 0.0031308 ): pow() of a negative channel is NaN
+ * (and pow( 0, y ) is an edge case on some drivers), and mix() computes a * (1 - t) + b * t, so an invalid
+ * value of the unused branch survives (NaN * 0 = NaN). Here invalid channels become 0 (bit test) and
+ * pow() only sees values >= 1e-6, so both branches are always finite. The same encoding runs inside a
+ * merged EffectPass in front of every effect that declares sRGB input (see GradeEffect.tsx).
+ */
+const SRGB_OETF = 'vec4 sRGBTransferOETF( in vec4 value ) {'
+const SRGB_OETF_SAFE = /* glsl */ `${SS_MACROS}
+vec4 sRGBTransferOETF( in vec4 value ) {
+	vec3 v = max( SS_FIX3( value.rgb ), vec3( 0.0 ) );
+	vec3 hi = pow( max( v, vec3( 1e-6 ) ), vec3( 0.41666 ) ) * 1.055 - vec3( 0.055 );
+	vec3 lo = v * 12.92;
+	return vec4( mix( hi, lo, vec3( lessThanEqual( v, vec3( 0.0031308 ) ) ) ), SS_FIX( value.a ) );
+}
+vec4 sRGBTransferOETF_unsafe( in vec4 value ) {`
+
 const NORMAL_GUARD = /* glsl */ `
 // shaderSafety: a zero or NaN interpolated normal (degenerate geometry) would make every lighting term NaN
 if ( SS_BAD3( normal ) || ! ( dot( normal, normal ) > 1e-12 ) ) {
@@ -275,6 +306,85 @@ function installLightingGuards() {
   replaceChunk('envmap_physical_pars_fragment', 'return envMapColor.rgb * envMapIntensity;', `return ssCapLum( envMapColor.rgb * envMapIntensity, ${f(LIGHT_LIMITS.env)} );`)
 }
 
+/**
+ * ?shadows=pcfsafe: PCF filtering without hardware depth comparison. The renderer uses
+ * BasicShadowMap, whose depth texture has no compare mode and nearest filtering (sampled as a plain
+ * sampler2D), and the basic lookup is replaced by the same filter as three's PCF (5 Vogel-disk taps
+ * rotated by interleaved gradient noise), where each tap compares the 4 nearest texels in the shader
+ * and interpolates bilinearly, as the hardware's comparison sampler (sampler2DShadow, Direct3D
+ * SampleCmp) would. For GPUs whose comparison sampling is unreliable.
+ */
+const MANUAL_PCF = /* glsl */ `
+	#else // SHADOWMAP_TYPE_BASIC, filtered in the shader (?shadows=pcfsafe)
+
+		float ssShadowTap( sampler2D shadowMap, vec2 size, vec2 uv, float z ) {
+			vec2 tc = uv * size - 0.5;
+			vec2 f = fract( tc );
+			vec2 texel = 1.0 / size;
+			vec2 base = ( floor( tc ) + 0.5 ) * texel;
+			vec4 d = vec4(
+				textureLod( shadowMap, base, 0.0 ).r,
+				textureLod( shadowMap, base + vec2( texel.x, 0.0 ), 0.0 ).r,
+				textureLod( shadowMap, base + vec2( 0.0, texel.y ), 0.0 ).r,
+				textureLod( shadowMap, base + texel, 0.0 ).r
+			);
+			#ifdef USE_REVERSED_DEPTH_BUFFER
+				vec4 lit = step( d, vec4( z ) );
+			#else
+				vec4 lit = step( vec4( z ), d );
+			#endif
+			return mix( mix( lit.x, lit.y, f.x ), mix( lit.z, lit.w, f.x ), f.y );
+		}
+
+		float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+
+			float shadow = 1.0;
+
+			shadowCoord.xyz /= shadowCoord.w;
+
+			#ifdef USE_REVERSED_DEPTH_BUFFER
+				shadowCoord.z -= shadowBias;
+			#else
+				shadowCoord.z += shadowBias;
+			#endif
+
+			bool inFrustum = shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0;
+			bool frustumTest = inFrustum && shadowCoord.z <= 1.0;
+
+			if ( frustumTest ) {
+
+				vec2 radius = shadowRadius / shadowMapSize;
+				float phi = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * PI2;
+				float sum = 0.0;
+				for ( int i = 0; i < 5; i ++ ) {
+					float r = sqrt( ( float( i ) + 0.5 ) / 5.0 );
+					float theta = float( i ) * 2.399963229728653 + phi;
+					sum += ssShadowTap( shadowMap, shadowMapSize, shadowCoord.xy + vec2( cos( theta ), sin( theta ) ) * r * radius, shadowCoord.z );
+				}
+				shadow = sum * 0.2;
+
+			}
+
+			return mix( 1.0, shadow, shadowIntensity );
+
+		}
+
+	#endif
+`
+
+function installManualPcf() {
+  const pars = 'shadowmap_pars_fragment'
+  // the basic lookup is the #else branch after the VSM one, up to the sun-light block
+  const re = /(#elif defined\( SHADOWMAP_TYPE_VSM \)[\s\S]*?)\n\t#else\b[^\n]*\n[\s\S]*?\n\t#endif\n(?=\s*#if NUM_SUN_LIGHT_SHADOWS > 0)/
+  if (!re.test(CHUNK[pars])) {
+    const msg = 'shaderSafety: basic shadow lookup not found; ?shadows=pcfsafe falls back to unfiltered basic shadows'
+    if (import.meta.env.DEV) throw new Error(msg)
+    console.warn(msg)
+    return
+  }
+  CHUNK[pars] = CHUNK[pars].replace(re, (_, vsm: string) => `${vsm}\n${MANUAL_PCF}`)
+}
+
 /** Installs the guards once. Must run before the first material compiles. */
 export function installShaderSafety() {
   if (installed) return
@@ -283,7 +393,10 @@ export function installShaderSafety() {
   const conversion = 'gl_FragColor = linearToOutputTexel( gl_FragColor );'
   const guard = DIAG.sanitize ? COLOR_GUARD : ''
   const detector = DIAG.debugNaN ? COLOR_DEBUG : ''
-  if (guard || detector) replaceChunk('colorspace_fragment', conversion, `${SS_MACROS}\n${guard}\n${detector}\n${conversion}`)
+  const preEncode = DIAG.preEncode ? PRE_ENCODE_DEBUG : ''
+  if (guard || detector || preEncode) replaceChunk('colorspace_fragment', conversion, `${SS_MACROS}\n${preEncode}\n${guard}\n${detector}\n${conversion}`)
+  // the encoding itself cannot produce NaN (the original stays available as sRGBTransferOETF_unsafe)
+  if (DIAG.sanitize) replaceChunk('colorspace_pars_fragment', SRGB_OETF, SRGB_OETF_SAFE)
 
   if (DIAG.sanitize || DIAG.debugNaN) {
     const begin = 'vec3 nonPerturbedNormal = normal;'
@@ -295,6 +408,7 @@ export function installShaderSafety() {
   CHUNK.lights_fragment_end += `${LIGHT_TERM_MARK}${SS_MACROS}
 	bool ssRawBad = SS_BAD3( reflectedLight.directDiffuse ) || SS_BAD3( reflectedLight.directSpecular ) || SS_BAD3( reflectedLight.indirectDiffuse ) || SS_BAD3( reflectedLight.indirectSpecular );
 `
+  if (DIAG.shadows === 'pcfsafe') installManualPcf()
   // the shadow functions are renamed (and wrapped) by the sanitiser; keep the raw name available
   if (DIAG.sanitize) installLightingSanitizer()
   else CHUNK.shadowmap_pars_fragment += '\n#define getShadowRaw getShadow\n'

@@ -42,7 +42,7 @@ URL switches for narrowing down a rendering problem on a particular device witho
 | Switch | Effect |
 | --- | --- |
 | `?off=ao,bloom,grade,smaa,vignette` | switch off post effects (any subset) |
-| `?shadows=off\|basic\|pcf\|vsm` | shadow filtering (default `pcf`) |
+| `?shadows=off\|basic\|pcf\|pcfsafe\|vsm` | shadow filtering (default `pcf`, see below) |
 | `?env=off` | no sky environment lighting |
 | `?normalmaps=off` | ignore all normal maps |
 | `?orm=off` | ignore ambient-occlusion / roughness / metalness maps |
@@ -54,8 +54,13 @@ URL switches for narrowing down a rendering problem on a particular device witho
 | `?debug=shadow` | lit surfaces show the raw sun/moon shadow value: white lit, black shadowed, magenta NaN/Inf |
 | `?debug=nanraw` | magenta where a material's lighting is NaN/Inf before any guard, cyan where the shadow lookup is |
 | `?debug=nantest` | injects NaN into every lit surface without direct light; the guards must show it black, not white |
-| `?debug=hot` | over-bright pixels before tone mapping: orange above 4, red above 32 (the rest dim grey) |
+| `?debug=hot` | luminance before tone mapping in colour bands: dark grey below 0.5, blue 0.5–2, green 2–4, orange above 4, red above 32, magenta NaN/Inf (nothing is shown white) |
 | `?debug=hot&hot=2` | the same with another threshold (orange above `hot`, red above 8 × `hot`) |
+| `?aa=smaa\|fxaa\|off` | anti-aliasing: guarded SMAA (default), guarded FXAA, or none (`?off=smaa` also switches it off); `smaa-raw` is the original, unguarded SMAA |
+| `?debug=post` | paints the post stage after which a pixel first became invalid (NaN/Inf, negative, or above 1 after tone mapping): magenta input/anti-aliasing, red tone mapping, yellow grade, cyan vignette, pale magenta = NaN caught by the final guard; the rest of the image is dimmed |
+| `?debug=preencode` | paints the value that reaches the post chain's final sRGB encoding: NaN/Inf magenta, negative yellow (should show nothing) |
+| `?postguard=off` | the former post chain for comparison: stock brightness/contrast, saturation and tint without clamping, no final guard |
+| `?smaazero` | forces SMAA's blending weights to zero (0/0 in the original blend); with `?debug=post&aa=smaa-raw` the edges turn magenta, with the default guarded SMAA nothing does |
 | `?debug=env` | lit surfaces show only their environment (sky) reflection |
 | `?debug=direct` | lit surfaces show only their direct light (sun or moon, lamps) |
 
@@ -78,14 +83,52 @@ lighting uses a minimum roughness of 0.08. The sky copy rendered into the enviro
 to luminance 4, and the sun light never shines from below the horizon. Before bloom the image is capped
 at luminance 32, so a single bright speck cannot bloom into a white blob.
 
+The colour grade caused the last white artifacts on an Intel UHD 770 (Direct3D 11), in the darkest
+pixels (deep shade under the roofs, the wall-top lip, trunk edges; `?off=grade` removed them all):
+
+1. postprocessing's `BrightnessContrastEffect` declares sRGB input, so its pass encodes the colour to
+   sRGB and computes `(c + brightness - 0.5) / (1 - contrast) + 0.5`. With the 'natural' grade
+   (brightness -0.02, contrast 0.08) black becomes -0.065, so near-black pixels go negative (the
+   neutral tone mapping crushes deep shade to almost exactly 0).
+2. `HueSaturationEffect` expects linear input, so the pass converts back with postprocessing's own
+   `sRGBToLinear`: `mix(pow(c * 0.9479 + 0.0521, 2.4), c * 0.0774, c <= 0.04045)`. Below -0.055 the base
+   of `pow()` is negative, `pow()` returns NaN, and `mix()` keeps it (`NaN * 0 = NaN`) although the
+   linear branch is selected.
+3. `HueSaturationEffect` ends with `min(color, 1.0)`. Direct3D's `min()` returns the non-NaN operand, so
+   the NaN becomes 1.0: pure white, which no NaN guard after it can recognise.
+
+The grade is now one effect (`src/scene/GradeEffect.tsx`) with the same formulas and colour spaces, so
+the grades look the same, but both conversions only take `pow()` of positive values and every step is
+NaN-checked and clamped. Three's own `sRGBTransferOETF` (the final screen encoding, and the encoding in
+front of any effect with sRGB input) is replaced by the same kind of NaN-free version
+(`src/scene/shaderSafety.ts`), and the last effect of the chain clamps the colour to [0, 1].
+`?postguard=off` restores the former stock effects for comparison.
+
+The post-processing chain is guarded as well (`src/scene/postSafety.tsx`): SMAA's neighbourhood blend
+divides the blending weights by their sum without a check (`blendingWeight/=dot(blendingWeight,vec2(1.0))`),
+so its weights are clamped and a zero sum keeps the input colour; invalid channels of the SMAA or FXAA
+result fall back to the input colour. The last effect of the chain (after the vignette) replaces NaN/Inf
+with 0 by bit test and clamps the colour to [0, 1] before the output encoding. Note that
+postprocessing's `EffectPass` sorts merged effects by their attributes, so SMAA/FXAA always run first in
+their pass, on the HDR colour before tone mapping.
+
+Shadow modes: `pcf` (default) uses three's hardware depth comparison (`sampler2DShadow`, Direct3D
+`SampleCmp`) with 5 filtered taps. `basic` samples the depth texture as a plain texture (no comparison
+sampler) with one unfiltered tap, so its edges are hard. `pcfsafe` uses the same depth texture as `basic`
+but filters like `pcf`: 5 taps, each comparing the 4 nearest texels in the shader and interpolating
+bilinearly. `vsm` renders the depth into a colour (RG half-float) target, blurs it and evaluates
+Chebyshev's inequality; it never uses a comparison sampler either. If the white artifacts disappear with
+`basic`, `pcfsafe` or `vsm` but not with `pcf`, the GPU's comparison sampling is at fault.
+
 With `?debug=hot`, `env` or `direct` the browser console offers two measurements:
 `__hdrStats()` (brightest pixels of the current view before tone mapping, overall, for the sky and for
 lit surfaces in shadow, with the object under the brightest shaded pixel) and `__envStats()` (radiance
 range of the environment sky and of the prefiltered environment map).
 
 Suggested order when white artifacts are reported: `?debug=nanraw` (where does a NaN appear),
-`?debug=shadow`, `?shadows=basic` / `?shadows=vsm` (avoid the hardware shadow comparison),
-`?ao=full` / `?ao=off`, `?env=off`, then `?debug=hot`.
+`?debug=shadow`, `?shadows=pcfsafe` / `?shadows=basic` / `?shadows=vsm` (avoid the hardware shadow
+comparison), `?debug=post` (does a post stage create it),
+`?ao=full` / `?ao=off`, `?env=off`, `?off=grade`, `?debug=preencode`, then `?debug=hot`.
 
 The settings menu (⚙️) shows the build's commit hash and build time, and the GPU that renders the
 scene, so a report can name both.

@@ -2,7 +2,8 @@
 // particular device without a new build. Documented in README.md ("Rendering diagnostics").
 //
 //   ?off=ao,bloom,grade,smaa,vignette   switch off post effects (any subset)
-//   ?shadows=off|basic|pcf|vsm          shadow filtering (default pcf)
+//   ?shadows=off|basic|pcf|pcfsafe|vsm  shadow filtering (default pcf); pcfsafe filters like pcf but
+//                                       without hardware depth comparison (sampler2DShadow)
 //   ?env=off                            no sky environment lighting (scene.environment)
 //   ?normalmaps=off                     ignore normal maps (triplanar and model materials)
 //   ?orm=off                            ignore ambient-occlusion/roughness maps
@@ -22,6 +23,16 @@
 //                                       the guards turn it black, not white)
 //   ?debug=hot[&hot=4]                  paint pixels whose radiance before tone mapping is above the
 //                                       threshold: orange above it, red above 8x it; the rest grey
+//   ?aa=smaa|fxaa|off                   anti-aliasing (default smaa, guarded); smaa-raw is the
+//                                       unguarded original, for comparison
+//   ?debug=post                         paint the post stage after which a pixel first became invalid
+//                                       (NaN/Inf, negative, or above 1 after tone mapping)
+//   ?debug=preencode                    paint the value that reaches the final sRGB encoding of the
+//                                       post chain: NaN/Inf magenta, negative yellow (should show nothing)
+//   ?postguard=off                      the former post chain: stock (unclamped) brightness/contrast,
+//                                       saturation and tint, no final guard (for comparison)
+//   ?smaazero                           force SMAA's blending weights to zero (tests the blend guard;
+//                                       combine with ?debug=post and ?aa=smaa-raw for the unguarded one)
 //   ?debug=env                          lit surfaces show only the environment (sky) reflection
 //   ?debug=direct                       lit surfaces show only the direct light (sun/moon, lamps)
 //
@@ -31,17 +42,19 @@
 const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '')
 const list = (name: string) => new Set((params.get(name) ?? '').split(',').map((x) => x.trim()).filter(Boolean))
 
-export type ShadowMode = 'off' | 'basic' | 'pcf' | 'vsm'
+export type ShadowMode = 'off' | 'basic' | 'pcf' | 'pcfsafe' | 'vsm'
+export type AAMode = 'smaa' | 'smaa-raw' | 'fxaa' | 'off'
 
 const shadowParam = params.get('shadows')
 const aoParam = params.get('ao')
 const debug = params.get('debug')
 const hotParam = Number(params.get('hot'))
+const aaParam = params.get('aa')
 
 export const DIAG = {
   /** post effects to leave out */
   off: list('off'),
-  shadows: (['off', 'basic', 'pcf', 'vsm'].includes(shadowParam ?? '') ? shadowParam : 'pcf') as ShadowMode,
+  shadows: (['off', 'basic', 'pcf', 'pcfsafe', 'vsm'].includes(shadowParam ?? '') ? shadowParam : 'pcf') as ShadowMode,
   env: params.get('env') !== 'off',
   /** ambient occlusion override (null: as the quality preset says) */
   ao: (aoParam === 'off' || aoParam === 'half' || aoParam === 'full' ? aoParam : null) as 'off' | 'half' | 'full' | null,
@@ -62,4 +75,14 @@ export const DIAG = {
   materialDebug: (debug === 'shadow' || debug === 'nanraw' || debug === 'nantest' ? debug : null) as 'shadow' | 'nanraw' | 'nantest' | null,
   /** HDR measurements (window.__hdrStats / __envStats) are available */
   probe: debug === 'hot' || debug === 'env' || debug === 'direct',
+  /** anti-aliasing (?off=smaa also switches it off) */
+  aa: (['smaa', 'smaa-raw', 'fxaa', 'off'].includes(aaParam ?? '') ? aaParam : 'smaa') as AAMode,
+  /** paint the post stage where a pixel first became invalid */
+  post: debug === 'post',
+  /** force SMAA's blending weights to zero */
+  smaaZero: params.has('smaazero'),
+  /** flag NaN/negative values right before the post chain's sRGB encoding */
+  preEncode: debug === 'preencode',
+  /** clamped grade effect and final guard in the post chain */
+  postGuard: params.get('postguard') !== 'off',
 }
