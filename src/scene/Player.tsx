@@ -8,6 +8,8 @@ import { zoneAt } from '../lib/zones'
 import { AnimatedCharacter, CharacterBoundary, loadManifest, type AnimState, type CharacterSpec, type CharacterState } from './character/AnimatedCharacter'
 import { useStore } from '../store'
 import { poseVisitor } from './visitorPose'
+import { robeMaterial } from './robes'
+import { useNet } from '../net/store'
 
 const WALK_SPEED = 2.3
 const GRAVITY = 18
@@ -114,6 +116,8 @@ export function Player() {
     }
   }, [world])
   const fall = useRef(0)
+  // online, the visitor wears the robe colour the others see
+  const look = useNet((n) => (n.status === 'online' ? n.look : null))
   const lastTeleport = useRef(player.teleportNonce)
   useKeyboard()
 
@@ -262,7 +266,7 @@ export function Player() {
 
   // procedural figure: used without a skinned visitor, while it loads, and if it fails to load
   const figure = (
-    <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98}>
+    <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98} robe={look === null ? undefined : robeMaterial(look)}>
       {/* three incense sticks held between joined palms while praying */}
       <group ref={incense} position={[0, 1.2, 0.42]} visible={false}>
         {[-0.025, 0, 0.025].map((x) => (

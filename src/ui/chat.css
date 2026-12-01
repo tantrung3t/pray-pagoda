@@ -1,0 +1,95 @@
+/* ---------- Multiplayer: chat dock, name tags, name entry ---------- */
+.chat-dock {
+  position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5;
+  width: min(340px, calc(100vw - 32px)); display: flex; flex-direction: column-reverse; gap: 8px;
+  pointer-events: none;
+}
+.chat-dock > * { pointer-events: auto; }
+.chat-dock[hidden] { display: none; }
+/* touch screens: above the joystick */
+.chat-dock.touch { bottom: calc(158px + env(safe-area-inset-bottom)); width: min(300px, calc(100vw - 32px)); }
+.chat-bar { display: flex; gap: 8px; align-items: center; align-self: flex-start; }
+.chat-presence { font-size: 13px; padding: 6px 12px; gap: 6px; }
+.chat-presence .dot { color: #8a7d68; font-size: 18px; line-height: 0; }
+.chat-presence .dot.on { color: #7ed08a; text-shadow: 0 0 8px rgba(126, 208, 138, 0.7); }
+.chat-rtt { color: var(--muted); font-variant-numeric: tabular-nums; }
+.chat-unread {
+  background: var(--lacquer); color: #fff3d6; border: 1px solid var(--gold); border-radius: 999px;
+  font-size: 11px; padding: 0 6px; line-height: 16px;
+}
+.chat-panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); overflow: hidden; animation: fade 0.2s ease;
+}
+.chat-log {
+  list-style: none; margin: 0; padding: 8px 10px; max-height: min(32vh, 260px); overflow-y: auto;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13.5px; line-height: 1.45;
+  user-select: text; -webkit-user-select: text; overscroll-behavior: contain;
+}
+.chat-line { overflow-wrap: anywhere; }
+.chat-line + .chat-line, .chat-notice + .chat-line, .chat-line + .chat-notice { margin-top: 3px; }
+.chat-time { color: #8f826c; font-size: 11px; font-variant-numeric: tabular-nums; }
+.chat-name { font-weight: 600; color: var(--gold-strong); border: 0; background: none; padding: 0; font: inherit; font-weight: 600; }
+button.chat-name { cursor: pointer; }
+button.chat-name:hover { text-decoration: underline; }
+.chat-line.mine .chat-name { color: #9fd3a8; }
+.chat-text { color: var(--text); }
+.chat-notice { color: var(--muted); font-style: italic; font-size: 12.5px; }
+.chat-muted { border-top: 1px solid var(--line); padding: 6px 10px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chat-muted button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.chat-input {
+  display: flex; gap: 6px; align-items: center; background: var(--panel-solid); border: 1px solid var(--gold);
+  border-radius: 999px; padding: 4px 4px 4px 12px; animation: fade 0.15s ease;
+}
+.chat-input input {
+  flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--text);
+  font: inherit; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 15px; padding: 6px 0;
+  user-select: text; -webkit-user-select: text;
+}
+.chat-input .chip { padding: 6px 12px; font-size: 13px; }
+.chat-input .chip:disabled { opacity: 0.45; }
+.chat-count { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chat-count.over { color: #ff8c7a; }
+
+/* name tags over the other visitors (positioned by drei <Html>) */
+.name-tag-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; transform-origin: 50% 100%; transition: opacity 0.3s; }
+.name-tag {
+  pointer-events: auto; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis;
+  background: rgba(24, 16, 10, 0.62); color: #fbf1dc; border: 1px solid; border-left-width: 4px; border-radius: 999px;
+  padding: 1px 9px 2px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 12.5px; line-height: 1.35;
+  text-shadow: 0 1px 2px #000; cursor: pointer;
+}
+.name-tag.muted { opacity: 0.6; }
+.name-tag-menu {
+  pointer-events: auto; background: var(--panel-solid); border: 1px solid var(--gold); color: var(--text); border-radius: 999px;
+  padding: 3px 10px; font-size: 12px; white-space: nowrap;
+}
+
+/* name entry on the start screen */
+.intro-name { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0 auto 18px; max-width: 320px; }
+.intro-name label { font-size: 14px; color: var(--muted); text-shadow: 0 1px 6px #000; }
+.intro-name input {
+  width: 100%; text-align: center; background: rgba(20, 13, 9, 0.6); border: 1px solid var(--line); border-radius: 999px;
+  color: var(--text); padding: 10px 16px; font: inherit; font-size: 16px; user-select: text; -webkit-user-select: text;
+}
+.intro-name input:focus { border-color: var(--gold); }
+.intro-name small { font-size: 12px; color: var(--muted); opacity: 0.9; text-shadow: 0 1px 6px #000; }
+.intro-online { font-size: 13px; color: var(--muted); margin: -12px 0 18px; text-shadow: 0 1px 6px #000; }
+.intro-online .dot { color: #7ed08a; }
+
+@media (max-width: 640px) {
+  .chat-log { max-height: 24vh; font-size: 13px; }
+}
+
+/* the name field makes the start card taller: keep the enter button reachable on short screens */
+.intro { overflow-y: auto; align-items: safe center; }
+@media (max-height: 560px) {
+  .intro-lotus { font-size: 36px; }
+  .intro h1 { margin: 2px 0; font-size: clamp(28px, 7vh, 44px); }
+  .intro-sub { margin-bottom: 8px; font-size: 16px; }
+  .intro-date { margin-bottom: 12px; }
+  .intro-name { margin-bottom: 10px; gap: 4px; }
+  .intro-name input { padding: 7px 14px; }
+  .intro-online { margin: -4px 0 10px; }
+  .intro-hint { margin-top: 10px; }
+}

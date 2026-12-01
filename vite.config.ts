@@ -78,7 +78,8 @@ export default defineConfig({
         runtimeCaching: [
           {
             // pages: always ask the network first, fall back to the last copy when offline or slow
-            urlPattern: ({ request }) => request.mode === 'navigate',
+            // (never /api/*: the multiplayer API is always live, see worker/index.ts)
+            urlPattern: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/api/'),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'pages',
@@ -115,6 +116,11 @@ export default defineConfig({
       },
     }),
   ],
+  server: {
+    // multiplayer during `npm run dev`: VITE_API_PROXY=http://127.0.0.1:8787 forwards /api (and its
+    // WebSockets) to `npx wrangler dev`; without it the dev server has no API and the app stays solo
+    proxy: process.env.VITE_API_PROXY ? { '/api': { target: process.env.VITE_API_PROXY, ws: true } } : undefined,
+  },
   build: {
     // the physics engine embeds its WebAssembly (~2 MB), so the scene chunk is large by design
     chunkSizeWarningLimit: 3600,

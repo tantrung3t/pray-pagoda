@@ -1,0 +1,155 @@
+// The other visitors seen online: procedural visitor figures in their robe colours, with a name tag and
+// chat bubbles. Visual only (no physics). Also reports the local player's state and shows the local
+// player's own chat bubble.
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { Html } from '@react-three/drei'
+import * as THREE from 'three'
+import { Monk, newRig } from './npc/Monk'
+import { SpeechBubble } from './SpeechBubble'
+import { poseVisitor } from './visitorPose'
+import { robeColor, robeMaterial } from './robes'
+import { useNet, hideBubble } from '../net/store'
+import { remotes } from '../net/remotes'
+import { sendState } from '../net/connection'
+import { now, player } from '../lib/player'
+import type { Anim } from '../net/protocol'
+
+const NAME_Y = 1.98
+const BUBBLE_Y = 2.5
+/** name tags are hidden beyond this distance (m) */
+const TAG_RANGE = 40
+const camPos = new THREE.Vector3()
+
+/** Incense sticks held while praying (shared geometry and materials). */
+const STICK_GEO = new THREE.CylinderGeometry(0.006, 0.006, 0.36, 4)
+const TIP_GEO = new THREE.SphereGeometry(0.011, 6, 4)
+const STICK_MAT = new THREE.MeshStandardMaterial({ color: '#6b4a2e' })
+const TIP_MAT = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.6, 0.3), toneMapped: false })
+
+function Incense({ group }: { group: React.Ref<THREE.Group> }) {
+  return (
+    <group ref={group} position={[0, 1.2, 0.42]} visible={false}>
+      {[-0.025, 0, 0.025].map((x) => (
+        <group key={x} position={[x, 0.18, 0]} rotation={[0, 0, x * 4]}>
+          <mesh geometry={STICK_GEO} material={STICK_MAT} />
+          <mesh position={[0, 0.18, 0]} geometry={TIP_GEO} material={TIP_MAT} />
+        </group>
+      ))}
+    </group>
+  )
+}
+
+function NameTag({ id, name, look, tag }: { id: string; name: string; look: number; tag: React.Ref<HTMLDivElement> }) {
+  const muted = useNet((s) => !!s.muted[name])
+  const toggleMute = useNet((s) => s.toggleMute)
+  const [menu, setMenu] = useState(false)
+  useEffect(() => {
+    if (!menu) return
+    const id = setTimeout(() => setMenu(false), 5000)
+    return () => clearTimeout(id)
+  }, [menu])
+  return (
+    <Html position={[0, NAME_Y, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+      <div ref={tag} className="name-tag-wrap">
+        <button
+          className={muted ? 'name-tag muted' : 'name-tag'}
+          style={{ borderColor: robeColor(look) }}
+          onClick={(e) => {
+            e.stopPropagation()
+            setMenu((m) => !m)
+          }}
+          title={name}
+        >
+          {muted && <span aria-hidden>🔇 </span>}
+          {name}
+        </button>
+        {menu && (
+          <button
+            className="name-tag-menu"
+            onClick={(e) => {
+              e.stopPropagation()
+              toggleMute(name)
+              if (!muted) hideBubble(id)
+              setMenu(false)
+            }}
+          >
+            {muted ? 'Bật tiếng' : 'Tắt tiếng'}
+          </button>
+        )}
+      </div>
+    </Html>
+  )
+}
+
+function ChatBubble({ id }: { id: string }) {
+  const bubble = useNet((s) => s.bubbles[id])
+  return <SpeechBubble key={bubble?.key} text={bubble?.text ?? null} position={[0, BUBBLE_Y, 0]} onClose={() => hideBubble(id)} />
+}
+
+const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string; name: string; look: number }) {
+  const root = useRef<THREE.Group>(null)
+  const incense = useRef<THREE.Group>(null)
+  const tag = useRef<HTMLDivElement>(null)
+  const rig = useMemo(newRig, [])
+  const [sitting, setSitting] = useState(false)
+
+  useFrame(({ camera }, dt) => {
+    const r = remotes.get(id)
+    const g = root.current
+    if (!r || !g) return
+    r.update(performance.now(), Math.min(dt, 0.25))
+    g.position.set(r.x, r.y, r.z)
+    g.rotation.y = r.yaw
+    const anim = r.anim
+    if ((anim === 'sit') !== sitting) setSitting(anim === 'sit')
+    poseVisitor(rig, anim, now() - r.actionStart, r.phase)
+    if (incense.current) incense.current.visible = anim === 'pray'
+    // name tag: smaller with distance, hidden far away
+    const el = tag.current
+    if (el) {
+      const d = camera.getWorldPosition(camPos).distanceTo(g.position)
+      const s = Math.min(1.1, Math.max(0.55, 9 / Math.max(d, 1)))
+      el.style.transform = `scale(${s.toFixed(3)})`
+      el.style.opacity = d > TAG_RANGE ? '0' : d > TAG_RANGE * 0.75 ? '0.6' : '1'
+      el.style.visibility = d > TAG_RANGE ? 'hidden' : 'visible'
+    }
+  })
+
+  return (
+    <group ref={root}>
+      <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98} robe={robeMaterial(look)}>
+        <Incense group={incense} />
+      </Monk>
+      <NameTag id={id} name={name} look={look} tag={tag} />
+      <ChatBubble id={id} />
+    </group>
+  )
+})
+
+/** Sends the local player's state (only changes, ~8 Hz while moving) and shows its chat bubble. */
+function LocalPlayerNet() {
+  const myId = useNet((s) => s.myId)
+  const g = useRef<THREE.Group>(null)
+  useFrame(() => {
+    const p = player.pos
+    g.current?.position.set(p.x, p.y, p.z)
+    const a: Anim = player.action !== 'none' ? player.action : player.moving ? 'walk' : 'idle'
+    sendState(now(), p.x, p.y, p.z, player.yaw, a, player.actionStart)
+  })
+  return <group ref={g}>{myId && <ChatBubble id={myId} />}</group>
+}
+
+export function RemotePlayers() {
+  const status = useNet((s) => s.status)
+  const players = useNet((s) => s.players)
+  if (status !== 'online') return null
+  return (
+    <>
+      <LocalPlayerNet />
+      {Object.values(players).map((p) => (
+        <RemotePlayer key={p.id} id={p.id} name={p.name} look={p.look} />
+      ))}
+    </>
+  )
+}

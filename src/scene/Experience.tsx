@@ -35,6 +35,7 @@ import { Ground } from './Ground'
 import { DayNightEnvironment } from './Environment'
 import { CameraRig } from './CameraRig'
 import { Player } from './Player'
+import { RemotePlayers } from './RemotePlayers'
 import { Physics } from '@react-three/rapier'
 import { PhysicsWorld } from './PhysicsWorld'
 import { SanitizePass } from './SanitizePass'
@@ -90,6 +91,8 @@ export function Experience() {
         <PhysicsWorld />
         <Player />
       </Physics>
+      {/* other visitors online (visual only, no physics) */}
+      <RemotePlayers />
 
       <Ground />
       <Mountains />
