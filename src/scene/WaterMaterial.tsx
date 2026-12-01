@@ -9,9 +9,23 @@ normals.wrapS = normals.wrapT = THREE.RepeatWrapping
 
 /**
  * Water surface: glossy PBR material that reflects the sky environment, with two layers of
- * scrolling normal maps for ripples. `flow` moves the ripples like a current (m/s).
+ * scrolling normal maps for ripples. `flow` moves the ripples like a current: its velocity in m/s
+ * along the mesh's +u / +v directions. `uvPerMeter` is the mesh's UV scale (UV units per metre),
+ * used to turn that velocity into a texture scroll speed.
  */
-export function WaterMaterial({ flow = [0, 0], opacity = 0.88, deep = '#1d3b33', repeat = 0.25 }: { flow?: [number, number]; opacity?: number; deep?: string; repeat?: number }) {
+export function WaterMaterial({
+  flow = [0, 0],
+  uvPerMeter = 1,
+  opacity = 0.88,
+  deep = '#1d3b33',
+  repeat = 0.25,
+}: {
+  flow?: [number, number]
+  uvPerMeter?: number
+  opacity?: number
+  deep?: string
+  repeat?: number
+}) {
   const mat = useMemo(() => {
     const m = new THREE.MeshPhysicalMaterial({
       color: deep,
@@ -40,10 +54,16 @@ export function WaterMaterial({ flow = [0, 0], opacity = 0.88, deep = '#1d3b33',
   useFrame((_, dt) => {
     const a = mat.normalMap!.offset
     const b = mat.clearcoatNormalMap!.offset
-    a.x += (0.012 + flow[0] * repeat) * dt
-    a.y += (0.008 + flow[1] * repeat) * dt
-    b.x -= (0.009 - flow[0] * repeat * 2.3) * dt
-    b.y += (0.013 + flow[1] * repeat * 2.3) * dt
+    // current in texture units per second; raising a texture's offset moves the visible pattern
+    // towards -u / -v, so the current is subtracted to carry the ripples along +flow
+    const fu = flow[0] * uvPerMeter * repeat
+    const fv = flow[1] * uvPerMeter * repeat
+    // the small constant terms are a gentle shimmer that also keeps still water alive
+    a.x += (0.012 - fu) * dt
+    a.y += (0.008 - fv) * dt
+    // the finer clearcoat layer (2.3x the tiling) rides the current 1.3x faster, for parallax
+    b.x -= (0.009 + fu * 2.3 * 1.3) * dt
+    b.y += (0.013 - fv * 2.3 * 1.3) * dt
     mat.color.copy(base).multiplyScalar(1 - world.night * 0.6)
   })
   return <primitive object={mat} attach="material" />

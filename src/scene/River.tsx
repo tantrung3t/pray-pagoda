@@ -7,13 +7,15 @@ import { petalGeom } from './LotusPond'
 import { SpeechBubble } from './SpeechBubble'
 import { onGroundClick } from './groundClick'
 import { StaticMerge } from './StaticMerge'
-import { DOCK, RIVER, lanternPosition, riverZ } from '../lib/river'
+import { DOCK, RIVER, RIVER_FLOW, lanternPosition, riverZ } from '../lib/river'
 import { world } from '../lib/world'
 import { setWaterProximity } from '../lib/audio'
 import { FALLS } from './LotusPond'
 import { LANTERN_LIFE_MS, useStore, type FlowerLantern as Lantern, type LanternColor } from '../store'
 
 const STEP = 2
+/** UV scale of the river strips: one texture unit spans 4 m. */
+const UV_PER_M = 1 / 4
 
 /** Strip along the river between two z offsets from the centre line, at height y. */
 function stripGeometry(y: number, zFrom: (x: number) => number, zTo: (x: number) => number, yTo = y) {
@@ -30,7 +32,7 @@ function stripGeometry(y: number, zFrom: (x: number) => number, zTo: (x: number)
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   const uv: number[] = []
-  for (let k = 0; k < pos.length; k += 3) uv.push(pos[k] / 4, pos[k + 2] / 4)
+  for (let k = 0; k < pos.length; k += 3) uv.push(pos[k] * UV_PER_M, pos[k + 2] * UV_PER_M)
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   g.setIndex(idx)
   g.computeVertexNormals()
@@ -269,7 +271,8 @@ export function River() {
         </mesh>
       ))}
       <mesh geometry={geoms.water}>
-        <WaterMaterial flow={[0.35, 0]} opacity={0.92} deep="#2a3f36" repeat={1} />
+        {/* ripples drift downstream (+x) at the same speed as the flower lanterns */}
+        <WaterMaterial flow={[RIVER_FLOW, 0]} uvPerMeter={UV_PER_M} opacity={0.92} deep="#2a3f36" repeat={1} />
       </mesh>
       <Reeds />
       <StaticMerge>
