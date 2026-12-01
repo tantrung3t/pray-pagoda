@@ -7,6 +7,7 @@ import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type Rapier
 import { zoneAt } from '../lib/zones'
 import { AnimatedCharacter, CharacterBoundary, loadManifest, type AnimState, type CharacterSpec, type CharacterState } from './character/AnimatedCharacter'
 import { useStore } from '../store'
+import { poseVisitor } from './visitorPose'
 
 const WALK_SPEED = 2.3
 const GRAVITY = 18
@@ -16,15 +17,6 @@ const MOVE_KEYS: Record<string, [number, number]> = {
   KeyS: [0, -1], ArrowDown: [0, -1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0],
   KeyD: [1, 0], ArrowRight: [1, 0],
-}
-
-/** Bend the body forward around the hips instead of the feet. */
-function bend(body: THREE.Group, angle: number, sink = 0) {
-  const hip = 0.85
-  body.rotation.x = angle
-  // keep the hip joint fixed: p' = pivot - R * pivot
-  body.position.y = hip - hip * Math.cos(angle) - sink
-  body.position.z = -hip * Math.sin(angle)
 }
 
 const turnTowards = (current: number, target: number, k: number) => {
@@ -255,53 +247,7 @@ export function Player() {
       useStore.getState().setSitting(isSit)
     }
     const a = player.action
-    const k = t - player.actionStart
-    const body = rig.body
-    if (body) {
-      body.rotation.set(0, 0, 0)
-      body.position.set(0, 0, 0)
-    }
-    const walkSwing = moving ? Math.sin(s.phase) : 0
-    if (rig.footL) rig.footL.position.z = 0.12 + walkSwing * 0.14
-    if (rig.footR) rig.footR.position.z = 0.12 - walkSwing * 0.14
-    if (body && moving) body.position.y = Math.abs(Math.cos(s.phase)) * 0.03
-    let armL: [number, number, number] = [walkSwing * 0.4, 0, 0.06]
-    let armR: [number, number, number] = [-walkSwing * 0.4, 0, -0.06]
-    const joined: [number, number, number] = [-1.25, 0, 0.65]
-    const joinedR: [number, number, number] = [-1.25, 0, -0.65]
-
-    if (a === 'pray') {
-      // raise the incense, bow twice
-      armL = joined
-      armR = joinedR
-      const bow = Math.max(0, Math.sin(Math.max(0, k - 1) * Math.PI * 0.6)) * 0.45
-      if (body) bend(body, bow)
-    } else if (a === 'bow') {
-      // three prostrations: bend deep, hands joined, lower the body
-      armL = joined
-      armR = joinedR
-      const c = Math.max(0, Math.sin(((k % 3) / 3) * Math.PI))
-      if (body) bend(body, c * 1.0, c * 0.35)
-    } else if (a === 'sit') {
-      armL = [-0.95, 0, 0.55]
-      armR = [-0.95, 0, -0.55]
-    } else if (a === 'crouch') {
-      const c = Math.sin(Math.min(1, k / 2.2) * Math.PI)
-      if (body) bend(body, c * 0.7, c * 0.3)
-      armL = [-0.9 * c, 0, 0.1]
-      armR = [-0.9 * c, 0, -0.1]
-    } else if (a === 'toss') {
-      // wind up, then fling the ribbon upwards
-      const up = k < 0.25 ? (k / 0.25) * 0.6 : k < 0.5 ? 0.6 - ((k - 0.25) / 0.25) * 3.3 : -2.7 + Math.min(1, (k - 0.5) / 0.7) * 2.7
-      armR = [up, 0, -0.1]
-      armL = [0, 0, 0.06]
-    } else if (a === 'ring') {
-      armL = joined
-      armR = joinedR
-      if (body) bend(body, Math.sin(Math.min(1, k / 1.6) * Math.PI) * 0.3)
-    }
-    rig.armL?.rotation.set(...armL)
-    rig.armR?.rotation.set(...armR)
+    poseVisitor(rig, a === 'none' ? (moving ? 'walk' : 'idle') : a, t - player.actionStart, s.phase)
     if (incense.current) incense.current.visible = a === 'pray'
 
     // ---- activity zone ----

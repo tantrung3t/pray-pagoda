@@ -26,6 +26,7 @@ const ROBE: Record<MonkKind, THREE.MeshStandardMaterial> = {
 }
 const KASAYA = new THREE.MeshStandardMaterial({ color: '#a8461f', roughness: 0.85 })
 const BEADS = new THREE.MeshStandardMaterial({ color: '#4a2a18', roughness: 0.5 })
+const EYE = new THREE.MeshBasicMaterial({ color: '#3a2a20' })
 
 function robeGeometry(sitting: boolean) {
   const pts = sitting
@@ -34,11 +35,32 @@ function robeGeometry(sitting: boolean) {
   return new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 20)
 }
 
+// Geometries shared by every figure (NPCs, the player and the visitors seen online); never disposed.
+const G = {
+  robe: robeGeometry(false),
+  robeSitting: robeGeometry(true),
+  legs: new THREE.SphereGeometry(1, 16, 10),
+  kasaya: new THREE.CylinderGeometry(0.262, 0.29, 0.22, 20, 1, true),
+  foot: new THREE.BoxGeometry(0.1, 0.07, 0.2),
+  neck: new THREE.CylinderGeometry(0.05, 0.06, 0.1, 10),
+  head: new THREE.SphereGeometry(0.13, 20, 16),
+  ear: new THREE.SphereGeometry(0.045, 8, 8),
+  eye: new THREE.TorusGeometry(0.018, 0.005, 4, 8, Math.PI),
+  hair: new THREE.SphereGeometry(0.13, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+  bun: new THREE.SphereGeometry(0.05, 10, 8),
+  tuft: new THREE.SphereGeometry(0.035, 8, 6),
+  sleeve: new THREE.CylinderGeometry(0.06, 0.1, 0.55, 10),
+  hand: new THREE.SphereGeometry(0.045, 10, 8),
+  bead: new THREE.SphereGeometry(0.018, 6, 5),
+}
+
 interface Props {
   kind: MonkKind
   sitting?: boolean
   rig: MonkRig
   children?: React.ReactNode
+  /** robe material instead of the kind's own (visitors seen online wear different colours) */
+  robe?: THREE.Material
   /** extra objects attached to the right hand (broom, book...) */
   rightHand?: React.ReactNode
   leftHand?: React.ReactNode
@@ -50,83 +72,56 @@ interface Props {
  * and carries prayer beads.
  */
 export const Monk = forwardRef<THREE.Group, Props & ThreeElements['group']>(function Monk(
-  { kind, sitting = false, rig, children, rightHand, leftHand, ...rest },
+  { kind, sitting = false, rig, robe, children, rightHand, leftHand, ...rest },
   ref,
 ) {
-  const robe = useMemo(() => robeGeometry(sitting), [sitting])
+  const robeMat = robe ?? ROBE[kind]
   const shoulderY = sitting ? 0.92 : 1.38
   const headY = sitting ? 1.14 : 1.6
   return (
     <group ref={ref} {...rest}>
       <group ref={(g) => { rig.body = g }}>
-        <mesh geometry={robe} material={ROBE[kind]} castShadow />
+        <mesh geometry={sitting ? G.robeSitting : G.robe} material={robeMat} castShadow />
         {sitting && (
           // crossed legs under the robe
-          <mesh position={[0, 0.13, 0.12]} scale={[0.42, 0.14, 0.3]} material={ROBE[kind]} castShadow>
-            <sphereGeometry args={[1, 16, 10]} />
-          </mesh>
+          <mesh position={[0, 0.13, 0.12]} scale={[0.42, 0.14, 0.3]} geometry={G.legs} material={robeMat} castShadow />
         )}
         {kind === 'abbot' && !sitting && (
           // kasaya draped diagonally over the left shoulder
-          <mesh position={[0.02, 1.0, 0]} rotation={[0, 0, 0.55]} scale={[1, 1, 1]} material={KASAYA} castShadow>
-            <cylinderGeometry args={[0.262, 0.29, 0.22, 20, 1, true]} />
-          </mesh>
+          <mesh position={[0.02, 1.0, 0]} rotation={[0, 0, 0.55]} geometry={G.kasaya} material={KASAYA} castShadow />
         )}
         {!sitting && (
           <>
-            <mesh ref={(m) => { rig.footL = m }} position={[-0.1, 0.04, 0.12]} material={SHOE}>
-              <boxGeometry args={[0.1, 0.07, 0.2]} />
-            </mesh>
-            <mesh ref={(m) => { rig.footR = m }} position={[0.1, 0.04, 0.12]} material={SHOE}>
-              <boxGeometry args={[0.1, 0.07, 0.2]} />
-            </mesh>
+            <mesh ref={(m) => { rig.footL = m }} position={[-0.1, 0.04, 0.12]} geometry={G.foot} material={SHOE} />
+            <mesh ref={(m) => { rig.footR = m }} position={[0.1, 0.04, 0.12]} geometry={G.foot} material={SHOE} />
           </>
         )}
         <group ref={(g) => { rig.head = g }} position={[0, headY, 0]}>
-          <mesh position={[0, -0.1, 0]} material={SKIN}>
-            <cylinderGeometry args={[0.05, 0.06, 0.1, 10]} />
-          </mesh>
-          <mesh scale={[1, 1.08, 1]} material={SKIN} castShadow>
-            <sphereGeometry args={[0.13, 20, 16]} />
-          </mesh>
+          <mesh position={[0, -0.1, 0]} geometry={G.neck} material={SKIN} />
+          <mesh scale={[1, 1.08, 1]} geometry={G.head} material={SKIN} castShadow />
           {[-1, 1].map((s) => (
-            <mesh key={s} position={[s * 0.128, -0.01, 0]} scale={[0.4, 1, 0.6]} material={SKIN}>
-              <sphereGeometry args={[0.045, 8, 8]} />
-            </mesh>
+            <mesh key={s} position={[s * 0.128, -0.01, 0]} scale={[0.4, 1, 0.6]} geometry={G.ear} material={SKIN} />
           ))}
           {/* closed, smiling eyes */}
           {[-1, 1].map((s) => (
-            <mesh key={`e${s}`} position={[s * 0.045, 0.01, 0.122]} rotation={[0, 0, Math.PI / 2]}>
-              <torusGeometry args={[0.018, 0.005, 4, 8, Math.PI]} />
-              <meshBasicMaterial color="#3a2a20" />
-            </mesh>
+            <mesh key={`e${s}`} position={[s * 0.045, 0.01, 0.122]} rotation={[0, 0, Math.PI / 2]} geometry={G.eye} material={EYE} />
           ))}
           {kind === 'visitor' && (
             // hair: a cap over the top and back of the head, with a small bun
             <>
-              <mesh position={[0, 0.012, -0.01]} rotation={[-0.35, 0, 0]} scale={[1.06, 1.1, 1.08]} material={TUFT}>
-                <sphereGeometry args={[0.13, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-              </mesh>
-              <mesh position={[0, 0.04, -0.14]} material={TUFT}>
-                <sphereGeometry args={[0.05, 10, 8]} />
-              </mesh>
+              <mesh position={[0, 0.012, -0.01]} rotation={[-0.35, 0, 0]} scale={[1.06, 1.1, 1.08]} geometry={G.hair} material={TUFT} />
+              <mesh position={[0, 0.04, -0.14]} geometry={G.bun} material={TUFT} />
             </>
           )}
           {kind === 'novice' && (
-            <mesh position={[0, 0.12, 0.06]} scale={[1, 0.6, 1]} material={TUFT}>
-              <sphereGeometry args={[0.035, 8, 6]} />
-            </mesh>
+            <mesh position={[0, 0.12, 0.06]} scale={[1, 0.6, 1]} geometry={G.tuft} material={TUFT} />
           )}
         </group>
         {[-1, 1].map((s) => (
           <group key={s} ref={(g) => { if (s < 0) rig.armL = g; else rig.armR = g }} position={[s * 0.22, shoulderY, 0]}>
             {/* wide sleeve hanging from the shoulder pivot */}
-            <mesh position={[0, -0.26, 0]} material={ROBE[kind]} castShadow>
-              <cylinderGeometry args={[0.06, 0.1, 0.55, 10]} />
-            </mesh>
-            <mesh position={[0, -0.56, 0]} material={SKIN}>
-              <sphereGeometry args={[0.045, 10, 8]} />
-            </mesh>
+            <mesh position={[0, -0.26, 0]} geometry={G.sleeve} material={robeMat} castShadow />
+            <mesh position={[0, -0.56, 0]} geometry={G.hand} material={SKIN} />
             <group position={[0, -0.56, 0]}>{s > 0 ? rightHand : leftHand}</group>
           </group>
         ))}
@@ -151,9 +146,7 @@ function PrayerBeads() {
   return (
     <>
       {beads.map((p, i) => (
-        <mesh key={i} position={p} material={BEADS}>
-          <sphereGeometry args={[0.018, 6, 5]} />
-        </mesh>
+        <mesh key={i} position={p} geometry={G.bead} material={BEADS} />
       ))}
     </>
   )
