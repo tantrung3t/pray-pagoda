@@ -385,3 +385,17 @@ worker/
 ```
 
 Characters can use rigged Mixamo models and animations: see [docs/CHARACTERS.md](docs/CHARACTERS.md). Without them the procedural figures are used.
+
+## Credits
+
+The in-game list is in ⚙️ → **📜 Ghi công** (`src/ui/CreditsPanel.tsx`).
+
+- **Abbot character**: "Monk" (https://skfb.ly/6Uty8) by creator424 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  Changes: rigged to a Mixamo skeleton, cloth posed with a simulation, hidden body faces removed, textures
+  converted to WebP and the mesh simplified (see [docs/CHARACTERS.md](docs/CHARACTERS.md)).
+- **Skeleton, visitor characters and animations**: [Adobe Mixamo](https://www.mixamo.com/).
+- **Textures**: [ambientCG](https://ambientcg.com/), CC0 (list in `public/textures/CREDITS.md`).
+- **Trees, shrubs, ferns and rocks**: [Poly Haven](https://polyhaven.com/), CC0 (list in `public/models/CREDITS.md`).
+- **Water normal map**: `waternormals.jpg` from the [three.js](https://threejs.org/) examples, MIT.
+- **Buddha statue** (`public/models/buddha.glb`): modelled by the project owner.
+- **Sound and music**: synthesized at runtime with Web Audio, no audio files.

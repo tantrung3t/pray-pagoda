@@ -13,6 +13,7 @@ import { setMuted } from '../lib/audio'
 import { setMusicOn } from '../lib/music'
 import type { TimeMode } from '../lib/world'
 import { MODELS, useNet } from '../net/store'
+import { CreditsPanel } from './CreditsPanel'
 
 const TIME_OPTIONS: { key: TimeMode; label: string; icon: string }[] = [
   { key: 'auto', label: 'Theo giờ thật', icon: '🕰️' },
@@ -43,6 +44,7 @@ export function Hud() {
   const setModel = useNet((n) => n.setModel)
   const [travelOpen, setTravelOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [creditsOpen, setCreditsOpen] = useState(false)
   const touch = useTouchDevice()
   const [fading, setFading] = useState(false)
   const zone = s.nearZone ? zoneById(s.nearZone) : null
@@ -159,6 +161,16 @@ export function Hud() {
                   />
                   <output htmlFor="lamp-brightness">{Math.round((Number.isFinite(s.lampBrightness) ? s.lampBrightness : 1) * 100)}%</output>
                 </div>
+                <button
+                  role="menuitem"
+                  className="credits-open"
+                  onClick={() => {
+                    setSettingsOpen(false)
+                    setCreditsOpen(true)
+                  }}
+                >
+                  <span aria-hidden>📜</span> Ghi công
+                </button>
                 <div className="build-info">
                   <div>
                     Phiên bản {BUILD_COMMIT} · {new Date(BUILD_TIME).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}
@@ -216,6 +228,7 @@ export function Hud() {
       {touch && s.panel === null && <Joystick />}
       {s.toast && <div className="toast">{s.toast}</div>}
       {fading && <div className="fade" />}
+      {creditsOpen && <CreditsPanel onClose={() => setCreditsOpen(false)} />}
 
       <footer className={touch ? 'hud-bottom with-stick' : 'hud-bottom'} hidden={s.panel !== null}>
         {s.sitting ? (
