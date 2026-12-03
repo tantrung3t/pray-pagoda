@@ -7,14 +7,25 @@
 //   GET /api/presence      { online } — players in all rooms, as reported to the PagodaLobby object
 //
 // Rooms use the WebSocket Hibernation API: an idle room is evicted from memory while its sockets stay
-// open, and each player's state lives in its socket attachment. Nothing is persisted, in particular no
-// chat: messages are relayed and forgotten.
+// open, and each player's state lives in its socket attachment. Chat is never persisted: messages are
+// relayed and forgotten. Shared actions (flower lanterns, wish ribbons without their text, incense) are
+// kept briefly in the room's storage so that late joiners see them (see `SNAPSHOT_KINDS`).
 import { DurableObject } from 'cloudflare:workers'
 import {
   CHAT_BURST,
   CHAT_MAX,
   CHAT_REFILL_MS,
   ERROR_TEXT,
+  EVENT_ID,
+  EVENT_KINDS,
+  EVENT_RULES,
+  MIN_PROTOCOL_VERSION,
+  SNAPSHOT_KINDS,
+  cleanEvent,
+  newEventId,
+  type EventKind,
+  type SharedEvent,
+  type SnapshotKind,
   MAX_MESSAGE_BYTES,
   MAX_ROOMS,
   PING,
@@ -97,6 +108,8 @@ interface Attachment {
   winAt: number
   /** malformed messages so far */
   bad: number
+  /** event rate limits: per kind, a token bucket [tokens, last refill (ms)] */
+  eb?: Partial<Record<EventKind, [number, number]>>
 }
 
 /** Messages per second above which a socket is closed as abusive (state is ~8 Hz). */
@@ -111,6 +124,15 @@ const SWEEP_EVERY_MS = 10_000
 const REPORT_EVERY_MS = 5 * 60_000
 /** where a player stands until its first state arrives: on the path outside the gate */
 const START = { x: 0, y: 0, z: 24, r: 3.14 }
+/**
+ * The server accepts events a little faster than EVENT_RULES says, so that network jitter cannot drop an
+ * event the client (which applies the exact rules) considered allowed.
+ */
+const RATE_SLACK = 0.8
+/** after the last player leaves, the room's shared items are kept this long, then deleted */
+const EMPTY_KEEP_MS = 20 * 60_000
+const storageKey = (k: SnapshotKind) => `ev:${k}`
+const isSnapshotKind = (k: EventKind): k is SnapshotKind => (SNAPSHOT_KINDS as readonly string[]).includes(k)
 
 const utf8 = new TextEncoder()
 
@@ -119,6 +141,11 @@ export class PagodaRoom extends DurableObject<Env> {
   private atts = new Map<WebSocket, Attachment>()
   private lastSweep = 0
   private lastReport = 0
+  /**
+   * Shared items late joiners must see (lanterns, ribbons, incense), per kind. A cache of the lists in
+   * `ctx.storage` (SQLite-backed KV): loaded lazily, so it survives hibernation and restarts.
+   */
+  private shared: Partial<Record<SnapshotKind, SharedEvent[]>> = {}
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -216,10 +243,35 @@ export class PagodaRoom extends DurableObject<Env> {
         this.broadcast({ t: 'c', i: att.id, m: maskProfanity(text), at: now })
         break
       }
-      case 'e':
-        // phase 3 (lanterns, wishes, bell, incense) will be relayed here
-        if (att.j) this.error(ws, 'unsupported')
+      case 'e': {
+        if (!att.j) break
+        const k = m.k as EventKind
+        if (!(EVENT_KINDS as readonly string[]).includes(k)) return this.error(ws, 'unsupported')
+        const d = cleanEvent(k, m.d)
+        if (!d) return this.bad(ws, att)
+        const e = typeof m.e === 'string' && EVENT_ID.test(m.e) ? m.e : newEventId()
+        // a repeat of an item the room already has (e.g. sent again after a reconnect): nothing to do
+        if (isSnapshotKind(k) && this.list(k, now).some((x) => x.e === e)) break
+        // rate limit per socket and kind; excess events are dropped silently (the client applies the
+        // same rules, so this only happens to a misbehaving client)
+        const rule = EVENT_RULES[k]
+        const every = rule.every * RATE_SLACK
+        const buckets = (att.eb ??= {})
+        const [tok, at] = buckets[k] ?? [rule.burst, now]
+        const tokens = Math.min(rule.burst, tok + (now - at) / every)
+        if (tokens < 1) {
+          buckets[k] = [tokens, now]
+          this.save(ws, att)
+          break
+        }
+        buckets[k] = [tokens - 1, now]
+        this.save(ws, att)
+        const ev = { k, e, at: now, n: att.n, d } as SharedEvent
+        if (isSnapshotKind(k)) this.remember(k, ev, now)
+        // relayed at once, with the server time, to everyone but the sender
+        this.broadcast({ t: 'e', i: att.id, ...ev }, ws)
         break
+      }
       default:
         return this.bad(ws, att)
     }
@@ -244,7 +296,7 @@ export class PagodaRoom extends DurableObject<Env> {
 
   private join(ws: WebSocket, att: Attachment, m: Record<string, unknown>) {
     if (att.j) return
-    if (m.v !== PROTOCOL_VERSION) {
+    if (typeof m.v !== 'number' || m.v < MIN_PROTOCOL_VERSION || m.v > PROTOCOL_VERSION) {
       this.error(ws, 'version')
       return ws.close(4001, 'version')
     }
@@ -254,7 +306,17 @@ export class PagodaRoom extends DurableObject<Env> {
     att.j = true
     this.save(ws, att)
     const others = this.joined().filter(([w]) => w !== ws)
-    this.send(ws, { t: 'welcome', v: PROTOCOL_VERSION, id: att.id, room: att.room, n: att.n, p: others.map(([, a]) => player(a)) })
+    const now = Date.now()
+    this.send(ws, {
+      t: 'welcome',
+      v: PROTOCOL_VERSION,
+      id: att.id,
+      room: att.room,
+      n: att.n,
+      p: others.map(([, a]) => player(a)),
+      now,
+      ev: SNAPSHOT_KINDS.flatMap((k) => this.list(k, now)),
+    })
     this.broadcast({ t: 'j', p: player(att) }, ws)
     this.report(att.room)
   }
@@ -266,6 +328,40 @@ export class PagodaRoom extends DurableObject<Env> {
     att.j = false
     this.broadcast({ t: 'l', i: att.id }, ws)
     this.report(att.room, ws)
+    // the last one out: forget the room's shared items after a while, unless someone comes back
+    if (!this.joined().some(([w]) => w !== ws) && SNAPSHOT_KINDS.some((k) => this.list(k, Date.now()).length)) {
+      this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + EMPTY_KEEP_MS))
+    }
+  }
+
+  async alarm() {
+    if (this.joined().length) return
+    for (const k of SNAPSHOT_KINDS) this.ctx.storage.kv.delete(storageKey(k))
+    this.shared = {}
+  }
+
+  /** The room's active items of kind `k` (expired ones pruned; loaded from storage after a wake-up). */
+  private list(k: SnapshotKind, now: number): SharedEvent[] {
+    let l = this.shared[k]
+    if (!l) {
+      try {
+        l = this.ctx.storage.kv.get<SharedEvent[]>(storageKey(k)) ?? []
+      } catch {
+        l = []
+      }
+      if (!Array.isArray(l)) l = []
+    }
+    const keep = EVENT_RULES[k].keep ?? 0
+    l = l.filter((e) => now - e.at < keep)
+    this.shared[k] = l
+    return l
+  }
+
+  /** Adds an item to the room's list of kind `k` (capped) and stores it: one storage write per event. */
+  private remember(k: SnapshotKind, ev: SharedEvent, now: number) {
+    const next = [...this.list(k, now), ev].slice(-(EVENT_RULES[k].cap ?? 0))
+    this.shared[k] = next
+    this.ctx.storage.kv.put(storageKey(k), next)
   }
 
   /** "Lan" → "Lan #42" when another player in the room is already called "Lan" (case-insensitive). */

@@ -5,7 +5,12 @@
 // the client sends `v` in `join`, the server answers with `v` in `welcome` (and closes on a mismatch).
 // See README, "Multiplayer", for the full description.
 
-export const PROTOCOL_VERSION = 1
+export const PROTOCOL_VERSION = 2
+/**
+ * Oldest client version the server still accepts. Version 2 only added messages (`e` events, the
+ * `now`/`ev` fields of `welcome`), which a version 1 client ignores, so open v1 tabs keep working.
+ */
+export const MIN_PROTOCOL_VERSION = 1
 
 /** Players per room; the next visitor is sent on to the next room. */
 export const ROOM_CAPACITY = 10
@@ -53,22 +58,90 @@ export interface NetPlayer {
   k?: number
 }
 
+// ---- shared visitor actions (phase 3) ----
+
+/** How long a flower lantern drifts before it has left the river (ms). */
+export const LANTERN_LIFE_MS = 4 * 60 * 1000
+/** How long one incense stick burns (ms). */
+export const BURN_MS = 20 * 60 * 1000
+/** Delay between the sticks of one offering being planted (ms). */
+export const STICK_STAGGER_MS = 350
+/** Ribbon slots on the wish tree. */
+export const WISH_SLOTS = 36
+/** Flower lantern colours, in the order of the `c` index of a lantern event. */
+export const LANTERN_COLORS = ['pink', 'yellow', 'red', 'white'] as const
+export type LanternColor = (typeof LANTERN_COLORS)[number]
+/** Wooden-fish tempo range of the sutra chanting (beats per minute). */
+export const CHANT_BPM = { min: 60, max: 160 }
+
+/** Kinds of visitor actions that are shared with the room. */
+export const EVENT_KINDS = ['lantern', 'wish', 'incense', 'bell', 'bow', 'chant'] as const
+export type EventKind = (typeof EVENT_KINDS)[number]
+
+/** Payload of each kind of event, as validated by cleanEvent(). */
+export interface EventData {
+  /** a flower lantern released at the landing: colour index into LANTERN_COLORS, motion seed 0–1 */
+  lantern: { c: number; s: number }
+  /** a ribbon tossed onto the wish tree: slot 0…WISH_SLOTS-1, thrown from (tree-local metres). No text. */
+  wish: { s: number; f: [number, number, number] }
+  /** incense sticks planted in the burner: how many (1–5) */
+  incense: { c: number }
+  /** the big bell struck */
+  bell: Record<string, never>
+  /** three prostrations at the altar (small bell and wooden fish) */
+  bow: Record<string, never>
+  /** sutra chanting started/changed (`on`, tempo, index of the last word knocked) or stopped */
+  chant: { on: boolean; bpm: number; w: number }
+}
+
+/**
+ * Per-kind rules: a token bucket of `burst` events refilled at one per `every` ms (per socket), and for
+ * kinds that late joiners must see, how long the room keeps them (`keep`, ms) and how many (`cap`).
+ */
+export const EVENT_RULES: Record<EventKind, { every: number; burst: number; keep?: number; cap?: number }> = {
+  lantern: { every: 3000, burst: 1, keep: LANTERN_LIFE_MS, cap: 40 },
+  wish: { every: 5000, burst: 1, keep: 2 * 60 * 60 * 1000, cap: 60 },
+  incense: { every: 5000, burst: 1, keep: BURN_MS + 5 * STICK_STAGGER_MS, cap: 30 },
+  bell: { every: 2000, burst: 1 },
+  bow: { every: 5000, burst: 1 },
+  chant: { every: 1000, burst: 3 },
+}
+
+/** Kinds the room remembers (and sends to late joiners in `welcome`). */
+export const SNAPSHOT_KINDS = ['lantern', 'wish', 'incense'] as const satisfies readonly EventKind[]
+export type SnapshotKind = (typeof SNAPSHOT_KINDS)[number]
+
+/** One shared action: kind, event id (chosen by the sender), server time (ms), sender's name, data. */
+export type SharedEvent = { [K in EventKind]: { k: K; e: string; at: number; n: string; d: EventData[K] } }[EventKind]
+
+/** Event ids are short random tokens chosen by the sender (so a reconnect can recognise its own items). */
+export const EVENT_ID = /^[a-z0-9]{6,16}$/
+
+export function newEventId(): string {
+  let s = ''
+  for (let i = 0; i < 10; i++) s += Math.floor(Math.random() * 36).toString(36)
+  return s
+}
+
 // ---- client → server ----
 export type ClientMessage =
   | { t: 'join'; v: number; n: string; l: number }
   /** state: position (cm precision), yaw (0.01 rad), animation, action time, sender clock (ms) */
   | { t: 's'; x: number; y: number; z: number; r: number; a: Anim; k?: number; ts: number }
   | { t: 'c'; m: string }
-  /** phase 3 (lanterns, wishes, bell, incense): reserved, not handled yet */
-  | { t: 'e'; k: string; d?: unknown }
+  /** a shared action (lantern, wish ribbon, bell, incense, bow, chant); `e` is the event id */
+  | { [K in EventKind]: { t: 'e'; k: K; e: string; d: EventData[K] } }[EventKind]
 
 // ---- server → client ----
 export type ServerMessage =
-  | { t: 'welcome'; v: number; id: string; room: number; n: string; p: NetPlayer[] }
+  /** `now`: server clock (ms); `ev`: lanterns, ribbons and incense still active in the room (v2) */
+  | { t: 'welcome'; v: number; id: string; room: number; n: string; p: NetPlayer[]; now?: number; ev?: SharedEvent[] }
   | { t: 'j'; p: NetPlayer }
   | { t: 'l'; i: string }
   | { t: 's'; i: string; x: number; y: number; z: number; r: number; a: Anim; k?: number; ts: number }
   | { t: 'c'; i: string; m: string; at: number }
+  /** another player's action, relayed at once with the server time `at` (v2) */
+  | ({ t: 'e'; i: string } & SharedEvent)
   | { t: 'full'; room: number }
   | { t: 'err'; c: ErrorCode; m: string }
 
@@ -128,6 +201,36 @@ export function cleanState(m: Record<string, unknown>): { x: number; y: number; 
   }
   if (m.k !== undefined) out.k = Math.round(clampN(m.k, 0, 3600, 0) * 10) / 10
   return out
+}
+
+const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
+
+/** Validated, clamped data of an event of kind `k`; null when it is malformed. */
+export function cleanEvent<K extends EventKind>(k: K, raw: unknown): EventData[K] | null
+export function cleanEvent(k: EventKind, raw: unknown): EventData[EventKind] | null {
+  const d = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>
+  switch (k) {
+    case 'lantern':
+      if (!isInt(d.c, 0, LANTERN_COLORS.length - 1) || typeof d.s !== 'number' || !Number.isFinite(d.s)) return null
+      return { c: d.c, s: Math.round(clampN(d.s, 0, 1, 0) * 1000) / 1000 }
+    case 'wish': {
+      if (!isInt(d.s, 0, WISH_SLOTS - 1)) return null
+      const f = Array.isArray(d.f) && d.f.length === 3 ? d.f : [0, 1.9, 0]
+      return {
+        s: d.s,
+        f: [cm(clampN(f[0], -12, 12, 0)), cm(clampN(f[1], 0, 4, 1.9)), cm(clampN(f[2], -12, 12, 0))],
+      }
+    }
+    case 'incense':
+      if (!isInt(d.c, 1, 5)) return null
+      return { c: d.c }
+    case 'bell':
+    case 'bow':
+      return {}
+    case 'chant':
+      if (typeof d.on !== 'boolean') return null
+      return { on: d.on, bpm: Math.round(clampN(d.bpm, CHANT_BPM.min, CHANT_BPM.max, 100)), w: Math.round(clampN(d.w, -1, 5000, -1)) }
+  }
 }
 
 /** Robe colour index from a look value (also used for ids that carry no look). */
