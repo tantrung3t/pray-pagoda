@@ -2,9 +2,10 @@
   "abbot": {
     "model": "abbot.glb",
     "height": 1.7,
+    "walkSpeed": 1.45,
     "animations": {
       "idle": "idle.fbx",
-      "walk": "abbot.glb#walk",
+      "walk": "walking.fbx",
       "pray": "praying.fbx",
       "bow": "bowing.fbx",
       "sit": "sitting.fbx",

@@ -21,13 +21,30 @@ The animation clips are in `public/characters/` (Mixamo, FBX Binary, Without Ski
 
 Models:
 
-- **Abbot** (`abbot.glb`, used by the abbot NPC): Tripo model rigged with Mixamo's auto-rigger (28 bones,
-  `mixamorig*` names, downloaded *With Skin* together with a walking clip, which is used as `abbot.glb#walk`).
-  Converted from FBX to glTF (three.js FBXLoader + GLTFExporter, then glTF-Transform: weld, simplify to
-  ~29k vertices, meshopt compression, WebP textures: 2048 px base colour, 1024 px normal map; matte
-  material, roughness 0.85, metalness 0). The base colour was retouched in texture space: closed,
-  downcast eyes, eyebrows, a small calm smile and a soft shadow under the nose were painted onto the face,
-  and grey-blue patches on the hands, chin/neck and feet were repainted with the skin tone. 610 KB.
+- **Abbot** (`abbot.glb`, used by the abbot NPC): "Monk" by creator424 (Sketchfab, CC BY 4.0, see the
+  credits), a T-pose model with a grey robe with wide sleeves, a red kasaya over the left shoulder,
+  trousers, straw sandals and a bust/hands/feet body. It was rigged in Blender (headless, scripts outside
+  the repository) on the 65-bone skeleton of a body the user rigged on Mixamo (`mixamorig*` names):
+  - the Mixamo body was scaled to the monk's height and posed onto it (articulated ICP: head and neck on
+    the bust, hands by rigid ICP plus two-bone IK of the arms, which the model holds 30 degrees forward,
+    ankles over the feet, fingers);
+  - weights for the robe, kasaya, trousers, sandals, body and eyes from the nearest point of the posed
+    Mixamo body (barycentric), smoothed, then: wide sleeves from the arm chain only (shoulder, arm,
+    forearm, a little hand) by the position along the arm axis; the robe below the hips blends from the
+    thigh weights towards 60 % hips and 40 % thighs/shins at the hem; the kasaya on hips/spine/left
+    shoulder, its free end over the left arm following that arm where it lies close to it; where the robe
+    lies under the kasaya it takes the kasaya's weights so the layers do not cross; sandals on feet and
+    toes, eyes on the head; at most 4 influences;
+  - a cloth simulation lowers the arms from the modelled pose to the idle clip's arm pose so the sleeves and
+    the kasaya hang down; the robe and kasaya are weighted again in that pose and inverse-skinned to the
+    T-pose, so the idle, walking, bowing and talking poses (arms down) look natural. Raising the forearms
+    (praying, talking gestures) still lifts the sleeves stiffly;
+  - the bust faces under the robe and the trousers above the robe's hem are removed (they poked through);
+    the transparent eye shell is dropped;
+  - original 1024 px textures as WebP (base colour, normal map), matte cloth (roughness 0.8, metalness 0,
+    double-sided), glTF-Transform: sandals simplified, quantization, meshopt. 29k triangles, 0.86 MB.
+  It walks with `walking.fbx` (`walkSpeed` 1.45 m/s measured on this model; the abbot's 0.5 m/s plays it
+  at about 0.34x).
 - **Visitor, male / female** (`visitor_male.glb`, `visitor_female.glb`, the player character): two Mixamo
   characters downloaded *With Skin* with their "Standing Idle" clip, which is kept as `#idle`. The player
   picks one on the start screen ("Nhân vật: Nam / Nữ", also in the ⚙️ menu); the choice is stored with
@@ -75,7 +92,7 @@ Models:
   play the in-place clip and take the backward speed of the planted foot (toe) while it is on the ground.
   The current `walking.fbx` gives 1.58 m/s on `visitor_male` (0.93 x height) and 1.40 m/s on
   `visitor_female` (0.875 x height), set in the manifest; at the player's 2.3 m/s the clip then plays at
-  1.46x / 1.64x and a planted toe slips at most about 4 cm per step. The abbot keeps the default.
+  1.46x / 1.64x and a planted toe slips at most about 4 cm per step. The abbot uses 1.45 m/s.
 - `.glb` files work too, and one `.glb` may hold several clips: write `"file.glb#clipName"`.
 
 How the clips are played:

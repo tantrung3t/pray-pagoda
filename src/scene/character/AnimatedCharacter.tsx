@@ -206,9 +206,10 @@ const FALLBACK: Partial<Record<AnimState, AnimState[]>> = { ring: ['bow', 'pray'
 const LOOPING = new Set<AnimState>(['idle', 'walk', 'sit', 'talk', 'bow', 'sweep', 'read'])
 
 /**
- * Default for CharacterSpec.walkSpeed, per metre of height (about 1.6 m/s at 1.65 m), as for the abbot's
- * Mixamo "Walking". Clips that differ set `walkSpeed` in the manifest, measured from the planted foot: the
- * visitors' walking.fbx covers 1.58 m/s on the male model and 1.40 m/s on the female one.
+ * Default for CharacterSpec.walkSpeed, per metre of height (about 1.6 m/s at 1.65 m), as for Mixamo's
+ * "Walking". Clips that differ set `walkSpeed` in the manifest, measured from the planted foot: the
+ * shared walking.fbx covers 1.58 m/s on the male visitor, 1.40 m/s on the female one and 1.45 m/s on
+ * the abbot.
  */
 const WALK_CLIP_SPEED_PER_M = 0.97
 
