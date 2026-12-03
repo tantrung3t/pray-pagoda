@@ -15,9 +15,9 @@
   "visitor_male": {
     "model": "visitor_male.glb",
     "height": 1.7,
-    "walkSpeed": 1.58,
+    "walkSpeed": 1.55,
     "animations": {
-      "idle": "visitor_male.glb#idle",
+      "idle": "idle.fbx",
       "walk": "walking.fbx",
       "pray": "praying.fbx",
       "bow": "bowing.fbx",

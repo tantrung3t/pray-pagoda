@@ -51,27 +51,61 @@ Models:
     double-sided), glTF-Transform: sandals simplified, quantization, meshopt. 29k triangles, 0.84 MB.
   It walks with `walking.fbx` (`walkSpeed` 1.45 m/s measured on this model; the abbot's 0.5 m/s plays it
   at about 0.34x).
-- **Visitor, male / female** (`visitor_male.glb`, `visitor_female.glb`, the player character): two Mixamo
-  characters downloaded *With Skin* with their "Standing Idle" clip, which is kept as `#idle`. The player
-  picks one on the start screen ("Nhân vật: Nam / Nữ", also in the ⚙️ menu); the choice is stored with
-  the name under `chua-ao-net` (src/net/store.ts, `model`). Conversion (scripts outside the repository):
+- **Visitor, male** (`visitor_male.glb`, the player character "Nam"): the user's rigged Mixamo body
+  (naked, T-pose, 65 `mixamorig*` bones) dressed in Blender (headless, scripts outside the repository) in
+  an *áo tràng*, the lay Buddhist's robe, made for this body rather than taken from another model:
+  - the body is scaled to 1.70 m, feet at 0, facing -Y in Blender (+z in the game);
+  - **upper robe**: the body's torso and arm faces duplicated and pushed out along smoothed normals
+    (2.4–3 cm on the torso, 2 cm at the shoulder widening to 4 cm at the wrist), Taubin-smoothed while
+    kept outside the body. Its vertices keep the body's own skin weights, so the sleeves follow the arms
+    exactly when the forearms rise (praying, incense, throwing) and nothing tears. The neck edge is put on
+    a smooth neckline curve around the neck and the cuffs are made planar;
+  - **crossed collar**: one band (3.2 cm) laid on the robe: from under the crossing up the wearer's right
+    front, around the back of the neck along the neckline, then down the left front and across the chest
+    to the right underarm (the outer panel closing on the right side), darker by vertex colour;
+  - **skirt** (waist to mid-shin, 0.30 m): lofted rings around the hips and legs (convex support of each
+    slice plus ease, never narrowing downwards, an A-line flare, soft vertical folds), with **side slits**
+    from 0.80 m down where the front panel overlaps the back one and the hem corners are rounded. The waist
+    of the upper robe is pushed out to meet the top of the skirt. Weights: the nearest body weights at
+    the waist, blending (from 1.02 m to 0.86 m) into hips + legs: each panel follows the leg on its side
+    (`UpLeg`, and `Leg` towards the hem below the knee), with up to 36 % hips only between the legs, so
+    walking, kneeling and sitting stretch the cloth between the legs instead of letting knees poke through;
+  - **trousers** (offset shell of the legs, dark) and closed **cloth shoes** (lofted rounded slices from
+    heel to toe, light sole); the body faces under the clothes are deleted (a margin is kept under each
+    edge), leaving head, neck and hands;
+  - **head**: Catmull-Clark once, then decimated (the body's head is low-poly); hands decimated. **Short
+    dark hair**: a shell over the scalp built by rays from the head centre between a hairline (forehead,
+    temples, short sideburns, above the ears, nape) and the crown, 1–1.5 cm thick on top tapering to the
+    hairline, with a small strand texture;
+  - **textures**, all procedural: the skin is painted in 3D (tone variation, lips, brows, lash line,
+    light stubble, a darker band under the hairline) into a 2048 px atlas of the repacked body islands
+    (face enlarged), which also holds a white patch for the vertex-coloured trousers and shoes and an eye
+    (iris, pupil) mapped onto the eyeballs by gaze angle; a tiling plain-weave normal map on the robe;
+  - meshes: `body` (skin, eyes, trousers, shoes; COLOR_0), `shirt` (upper robe, collar, skirt; COLOR_0 for
+    folds and collar, double-sided, roughness 0.85, base colour brown `#8a6f5a`, which the robe colour
+    replaces online) and `hair`; three draw calls, one skin, 65 joints, at most 4 influences;
+  - glTF-Transform: WebP textures, scene-wide quantization, meshopt. About 21k triangles, 0.27 MB.
+  It has no clip of its own: `idle.fbx` is used for idle. All the player's clips (idle, walk, pray,
+  bow, sit, crouch, toss, talk) were checked in Blender and in the game.
+- **Visitor, female** (`visitor_female.glb`, "Nữ"): a Mixamo character downloaded *With Skin* with its
+  "Standing Idle" clip, kept as `#idle`. The player picks a model on the start screen ("Nhân vật: Nam /
+  Nữ", also in the ⚙️ menu); the choice is stored with the name under `chua-ao-net` (src/net/store.ts,
+  `model`). Conversion (scripts outside the repository):
   - three.js FBXLoader in Node; FBXLoader nests a duplicate bone for every extra skinned mesh that uses
     it, so the converter keeps one bone per name, remaps every mesh's skin indices to that single
-    skeleton and merges the meshes per material: `body` (skin, trousers, shoes; plus the zip on the
-    female), `shirt` (separate so it can be tinted) and `hair` (eyelashes, and the female's hair cards).
-    Three draw calls per character, one skin, 65 joints.
-  - Bones renamed from `mixamorig12Hips` / `mixamorig6Hips` to `mixamorigHips`, so the shared clips bind
-    by name; the root is scaled to the target height (1.70 m / 1.60 m; `height` in the manifest).
-  - GLTFExporter, then glTF-Transform: weld (male 23.6k vertices, kept as is), simplify the female to
-    about 25.8k vertices, scene-wide quantization (one quantization volume, so the three meshes keep one
-    skin), meshopt; WebP textures: 2048 px base colour (from 4096), 1024 px normal map, 1024 px hair
-    (RGBA, alpha-tested at 0.4, double-sided). Matte: roughness 0.8, metalness 0; the specular and
-    gloss maps are dropped. About 0.96 MB (male) and 1.07 MB (female), from 55 / 53 MB FBX.
+    skeleton and merges the meshes per material: `body` (skin, trousers, shoes, zip), `shirt` (separate
+    so it can be tinted) and `hair` (hair cards, eyelashes). Three draw calls, one skin, 65 joints.
+  - Bones renamed from `mixamorig6Hips` to `mixamorigHips`, so the shared clips bind by name; the root
+    is scaled to the target height (1.60 m; `height` in the manifest).
+  - GLTFExporter, then glTF-Transform: simplified to about 25.8k vertices, scene-wide quantization (one
+    quantization volume, so the three meshes keep one skin), meshopt; WebP textures: 2048 px base colour
+    (from 4096), 1024 px normal map, 1024 px hair (RGBA, alpha-tested at 0.4, double-sided). Matte:
+    roughness 0.8, metalness 0; the specular and gloss maps are dropped. About 1.07 MB, from a 53 MB FBX.
 - **Choosing the visitor**: `visitor_<model>` is used, else a generic `visitor` entry, else the other
   model; without any, the procedural figure stays. The procedural figure is also shown while the model
   loads and if it fails.
-- **Online**, the shirt material is multiplied by the visitor's robe colour (`look`), for the local player
-  and for the others. Tinted materials are shared per colour; geometry and textures are shared by all.
+- **Online**, the shirt material's colour is replaced by the visitor's robe colour (`look`; its texture and
+  vertex colours stay), for the local player and for the others. Tinted materials are shared per colour; geometry and textures are shared by all.
 - **Multiplayer**: the model travels in the `join` look (`packLook`: robe + 10 × model index; old clients'
   0–9 mean male) and the server keeps only whitelisted values (`cleanLook`). Other visitors are rendered
   with `AnimatedCharacter` (their replicated animation state; one mixer each) within 35 m of the camera
@@ -96,9 +130,9 @@ Models:
   `walkSpeed` (m/s, default 0.97 x height, i.e. 1.6 m/s at 1.65 m) is the ground speed the walk clip
   covers at normal playback, used to keep the steps in sync with the movement. Measure it on the model:
   play the in-place clip and take the backward speed of the planted foot (toe) while it is on the ground.
-  The current `walking.fbx` gives 1.58 m/s on `visitor_male` (0.93 x height) and 1.40 m/s on
+  The current `walking.fbx` gives 1.55 m/s on `visitor_male` (0.91 x height) and 1.40 m/s on
   `visitor_female` (0.875 x height), set in the manifest; at the player's 2.3 m/s the clip then plays at
-  1.46x / 1.64x and a planted toe slips at most about 4 cm per step. The abbot uses 1.45 m/s.
+  1.48x / 1.64x. The abbot uses 1.45 m/s.
 - `.glb` files work too, and one `.glb` may hold several clips: write `"file.glb#clipName"`.
 
 How the clips are played:
