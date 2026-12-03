@@ -45,10 +45,11 @@ Workers Free plan offers. `wrangler` is a devDependency, so `npx wrangler deploy
 - **Lunar calendar**: lunar date, sexagenary year, full moon / new moon and festivals (Buddha's Birthday, Vu Lan...).
 - **Audio**: bell, wooden fish, wind, birds by day, crickets by night, flowing water near the pond and river, and generative meditation music (zither, bamboo flute, singing bowls), all synthesized with Web Audio (no audio files).
 
-## Multiplayer (presence and chat)
+## Multiplayer (presence, chat and shared actions)
 
-Visitors who enter a name on the start screen ("Tên của bạn") see each other walk around the pagoda and
-can chat. There are no accounts or passwords, and **no chat history is stored anywhere**: the server
+Visitors who enter a name on the start screen ("Tên của bạn") see each other walk around the pagoda,
+can chat, and see and hear each other's actions: flower lanterns on the river, wish ribbons on the tree,
+incense in the burner, the bell, prostrations and chanting (see "Shared actions" below). There are no accounts or passwords, and **no chat history is stored anywhere**: the server
 relays each message and forgets it, and a client only shows what it received while online. Leaving the
 name empty means **solo mode** (no connection at all), as before.
 
@@ -68,7 +69,8 @@ browser ──WebSocket /api/room?room=N──▶ Worker (worker/index.ts) ─�
 - **WebSocket Hibernation API**: `ctx.acceptWebSocket`, `webSocketMessage`, `webSocketClose`. Each
   player's state (name, look, position, animation, rate-limit counters) lives in its socket attachment
   (`serializeAttachment` / `deserializeAttachment`), so an idle room can be evicted from memory while its
-  sockets stay open. Nothing is written to storage by a room.
+  sockets stay open. Chat and positions are never written to storage; the only thing a room stores is
+  its short list of active lanterns, ribbons and incense (see "Shared actions").
 - **Location**: the players are mostly in Vietnam, so every object is created with
   `env.ROOMS.getByName(name, { locationHint: 'apac' })` (`getByName` is `idFromName` + `get`, see
   `DurableObjectNamespaceGetDurableObjectOptions` in `@cloudflare/workers-types`; valid hints are `wnam`,
@@ -82,26 +84,31 @@ browser ──WebSocket /api/room?room=N──▶ Worker (worker/index.ts) ─�
   than 15 minutes are ignored, so the count can be a little low when everyone in a room has been idle a
   long time.
 
-### Protocol (version 1, JSON, `src/net/protocol.ts`)
+### Protocol (version 2, JSON, `src/net/protocol.ts`)
+
+Version 2 only added messages (`e`, and `now`/`ev` in `welcome`), so the server still accepts version 1
+clients (`MIN_PROTOCOL_VERSION`); they ignore what they do not know. A version the server does not know
+is answered with `err version` and closed (4001); the client then waits for the update notice.
 
 Client → server:
 
 | Message | Meaning |
 | --- | --- |
-| `{"t":"join","v":1,"n":name,"l":look}` | first message; `v` is the protocol version, `l` the robe colour 0–9 |
+| `{"t":"join","v":2,"n":name,"l":look}` | first message; `v` is the protocol version (1 or 2), `l` the robe colour 0–9 |
 | `{"t":"s","x","y","z","r","a","k"?,"ts"}` | own state: position (cm), yaw `r` (0.01 rad), animation `a` (`idle walk pray bow sit crouch toss ring`), seconds into the current action `k`, sender clock `ts` (ms) |
 | `{"t":"c","m":text}` | chat message |
-| `{"t":"e","k":kind,"d":data}` | reserved for phase 3 (flower lanterns, wishes, bell, incense); answered with `err unsupported` for now |
+| `{"t":"e","k":kind,"e":id,"d":data}` | a shared action (table below); `e` is an event id the sender picks (6–16 of `a-z0-9`) |
 | `ping` (plain text) | answered `pong` by the runtime |
 
 Server → client:
 
 | Message | Meaning |
 | --- | --- |
-| `{"t":"welcome","v":1,"id","room","n","p":[players]}` | joined; `n` is the final (unique) name; a player is `{i,n,l,x,y,z,r,a,k?}` |
+| `{"t":"welcome","v":2,"id","room","n","p":[players],"now","ev":[events]}` | joined; `n` is the final (unique) name; a player is `{i,n,l,x,y,z,r,a,k?}`; `now` the server clock (ms); `ev` the room's active lanterns, ribbons and incense, each `{k,e,at,n,d}` |
 | `{"t":"j","p":player}` / `{"t":"l","i":id}` | someone joined / left |
 | `{"t":"s","i":id,…state}` | another player's state, relayed at once (no batching) |
 | `{"t":"c","i":id,"m":text,"at":ms}` | chat, to everyone including the sender (who thus sees the masked text) |
+| `{"t":"e","i":id,"k","e","at":ms,"n":name,"d"}` | another player's action, relayed at once to everyone but the sender, with the server time `at` |
 | `{"t":"full","room":n}` | room full, socket is closed (4000) |
 | `{"t":"err","c":code,"m":text}` | `rate`, `long`, `empty`, `bad`, `version`, `unsupported`; `m` is Vietnamese and shown in the chat log |
 
@@ -110,6 +117,39 @@ There is no periodic repeat of an unchanged state: WebSocket delivery is reliabl
 state always arrives, and a heartbeat from idle players would keep every room awake (and cost Durable
 Object requests); the ping keeps the connection alive instead. `IDLE_HEARTBEAT` in
 `src/net/connection.ts` turns a repeat on if ever needed.
+
+### Shared actions (events)
+
+| `k` | `d` | Rate limit (per socket) | Kept by the room | Others see / hear |
+| --- | --- | --- | --- | --- |
+| `lantern` | `{c: colour 0–3, s: seed 0–1}` | 1 per 3 s | 4 min (until it has drifted away), max 40 | the same lantern at the same place on the river; a chime at the landing; clicking it says whose it is |
+| `wish` | `{s: slot 0–35, f: [x,y,z] thrown from, tree-local m}` | 1 per 5 s | 2 h, max 60 | the red ribbon flying from the thrower's hand onto the branch and its chime; **no text**: the wish and its signature never leave the browser, so another visitor's ribbon is plain cloth ("Lời nguyện của …" on click) |
+| `incense` | `{c: sticks 1–5}` | 1 per 5 s | 20 min (while burning), max 30 offerings | the sticks in the burner with smoke, burning down over the same 20 minutes; the wooden fish at the burner |
+| `bell` | `{}` | 1 per 2 s | no | the striker swings and the bell sways and rings, from the bell tower |
+| `bow` | `{}` | 1 per 5 s | no | the small altar bell and three wooden-fish knocks where the visitor bows |
+| `chant` | `{on, bpm 60–160, w: last word}` | 3, then 1 per s | no | the wooden fish at the chanter's tempo, one knock per word of the Heart Sutra (stops on `on:false`, when they leave or stop sitting) |
+
+- **Server**: the kind must be on the list (else `err unsupported`) and `d` is validated and clamped by
+  `cleanEvent()` (else `err bad`); unknown fields such as a text are dropped. Rate limits are token buckets
+  in the socket attachment (`EVENT_RULES`, 20 % slack for network jitter); excess events are dropped
+  silently, and the client applies the same rules so it does not send them in the first place.
+- **Storage**: lanterns, ribbons and incense are kept as one compact JSON list per kind in the room's
+  SQLite-backed `ctx.storage.kv` (`ev:lantern`, `ev:wish`, `ev:incense`), so they survive hibernation and
+  restarts. Expired entries are pruned when a list is read, the lists are capped, and there is one storage
+  write per event. When the last visitor leaves, an alarm deletes all three lists 20 minutes later unless
+  someone came back. An entry holds only the kind, event id, server time, the sender's display name and
+  `d`.
+- **Bodies**: the poses (praying with incense, bowing, kneeling at the landing, tossing a ribbon, ringing
+  the bell, sitting) already travel in the state messages (`a`, `k`).
+- **Client** (`src/net/shared.ts`): other visitors' items live in their own store, never persisted and
+  never counted as the visitor's own (the incense chip, the visitor's lanterns and wishes). Server times
+  are mapped onto the browser's clock (the largest `server stamp - arrival` seen), so a lantern drifts at the
+  same place on every screen and a late joiner sees it where it is now. Items are keyed by event id: a
+  reconnect's `welcome` keeps what is already shown, and the visitor's own items coming back from the room
+  are recognised by the id stored with them (also after a reload). Other visitors' ribbons and sticks
+  take the slots the visitor's own leave free. Their sounds are positional (Web Audio panner at the
+  source, inverse distance attenuation, listener at the camera); at most 3 bell sounds overlap. Going solo
+  clears them.
 
 ### Limits and validation (server side)
 
