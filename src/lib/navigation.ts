@@ -34,7 +34,7 @@ const boxes: Box[] = [
   [-1.8, 1.8, -16.7, -13.1],
 ]
 
-/** Dynamic obstacles (NPCs), updated by their components and mirrored into the physics world. */
+/** Walking NPCs, updated by their components; the player's movement keeps out of them (they have no colliders). */
 export const dynamicObstacles = new Map<string, { x: number; z: number; r: number }>()
 
 /** Static obstacles: upright cylinders and wall boxes (used to build the physics colliders). */

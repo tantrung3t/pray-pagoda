@@ -8,6 +8,7 @@ import { M } from '../materials'
 import { npcPositions, npcTalk, type NpcId } from '../../lib/npcs'
 import { dynamicObstacles } from '../../lib/navigation'
 import { player } from '../../lib/player'
+import { findPath } from '../../lib/pathfinding'
 import { AnimatedCharacter, CharacterBoundary, loadManifest, type CharacterSpec, type CharacterState } from '../character/AnimatedCharacter'
 
 const NOVICE_SCALE = 0.68
@@ -163,6 +164,88 @@ function animateWalk(rig: MonkRig, phase: number, amount: number) {
 const tmpV = new THREE.Vector3()
 
 /* ------------------------------------------------------------------ */
+/* Polite walking: monks never walk into the visitor. When the visitor */
+/* stands in the way they wait a moment, then step around along the   */
+/* navigation mesh and carry on.                                       */
+/* ------------------------------------------------------------------ */
+
+const VISITOR_R = 0.3
+/** gap (m) kept in front of a walking monk */
+const LOOK_AHEAD = 1
+/** seconds a monk waits for the visitor before stepping around */
+const WAIT_BEFORE_DETOUR = 1.2
+
+interface Walker {
+  x: number
+  z: number
+  /** corners of a path around the visitor, ending at the current stop */
+  detour: { x: number; z: number }[]
+  wait: number
+}
+
+type Step = { state: 'arrived' } | { state: 'waiting' } | { state: 'walking'; dx: number; dz: number }
+
+/** Plans a path around the visitor (on the side the monk is already on, else the other) to the stop. */
+function planDetour(w: Walker, r: number, ux: number, uz: number, side: number, stopX: number, stopZ: number) {
+  const px = player.pos.x
+  const pz = player.pos.z
+  const R = r + VISITOR_R + 0.45
+  const from = new THREE.Vector3(w.x, 0, w.z)
+  for (const s of side > 0 ? [-1, 1] : [1, -1]) {
+    // beside the visitor and a little past them
+    const cx = px + uz * s * R + ux * 0.2
+    const cz = pz - ux * s * R + uz * 0.2
+    const a = findPath(from, new THREE.Vector3(cx, 0, cz))
+    const end = a?.[a.length - 1]
+    if (!a || !end || Math.hypot(end.x - cx, end.z - cz) > 0.15) continue
+    const b = findPath(end, new THREE.Vector3(stopX, 0, stopZ))
+    if (!b) continue
+    w.detour = [...a, ...b].map((p) => ({ x: p.x, z: p.z }))
+    return
+  }
+}
+
+/** One step of a monk of radius `r` towards a stop, keeping clear of the visitor. */
+function politeStep(w: Walker, r: number, stopX: number, stopZ: number, speed: number, dt: number): Step {
+  while (w.detour.length && Math.hypot(w.detour[0].x - w.x, w.detour[0].z - w.z) < 0.05) w.detour.shift()
+  const tx = w.detour.length ? w.detour[0].x : stopX
+  const tz = w.detour.length ? w.detour[0].z : stopZ
+  const dx = tx - w.x
+  const dz = tz - w.z
+  const d = Math.hypot(dx, dz)
+  const clear = r + VISITOR_R
+  if (!w.detour.length) {
+    if (d < 0.05) return { state: 'arrived' }
+    // the visitor stands on the stop itself: close enough
+    if (Math.hypot(stopX - player.pos.x, stopZ - player.pos.z) < clear + 0.2 && d < clear + 1.3) {
+      w.wait = 0
+      return { state: 'arrived' }
+    }
+  }
+  const ux = dx / d
+  const uz = dz / d
+  const ox = player.pos.x - w.x
+  const oz = player.pos.z - w.z
+  const ahead = ox * ux + oz * uz
+  const side = ox * uz - oz * ux
+  const blocked = ahead > 0 && ahead < clear + LOOK_AHEAD && Math.abs(side) < clear + 0.15
+  if (!blocked) {
+    w.wait = 0
+    const v = Math.min(d, speed * dt)
+    w.x += ux * v
+    w.z += uz * v
+    return { state: 'walking', dx: ux, dz: uz }
+  }
+  w.wait += dt
+  if (w.wait > WAIT_BEFORE_DETOUR) {
+    w.wait = 0
+    w.detour = []
+    planDetour(w, r, ux, uz, side, stopX, stopZ)
+  }
+  return { state: 'waiting' }
+}
+
+/* ------------------------------------------------------------------ */
 /* Novice sweeping banyan leaves with a bamboo broom                   */
 /* ------------------------------------------------------------------ */
 
@@ -182,7 +265,7 @@ function Sweeper() {
   const head = useRef<THREE.Object3D>(null)
   const rig = useMemo(newRig, [])
   const route = useMemo(sweepRoute, [])
-  const st = useRef({ i: 0, x: route[0][0], z: route[0][1], yaw: Math.PI / 2, phase: 0, prev: new THREE.Vector3(), has: false })
+  const st = useRef({ i: 0, x: route[0][0], z: route[0][1], yaw: Math.PI / 2, phase: 0, prev: new THREE.Vector3(), has: false, detour: [] as Walker['detour'], wait: 0 })
   const { text, talk, isTalking, close, hover } = useTalk('sweeper', [
     'A Di Đà Phật! Con chào thí chủ.',
     'Lá rụng về cội. Quét lá cũng là quét lòng mình đó ạ.',
@@ -196,37 +279,33 @@ function Sweeper() {
     if (!g) return
     const t = clock.elapsedTime
     const talking = isTalking()
+    let still = talking // not walking: talking, or waiting for the visitor
     if (talking) {
       tmpV.copy(player.pos)
       s.yaw = turnTowards(s.yaw, Math.atan2(tmpV.x - s.x, tmpV.z - s.z), Math.min(1, dt * 4))
     } else {
       const [tx, tz] = route[s.i]
-      const dx = tx - s.x
-      const dz = tz - s.z
-      const d = Math.hypot(dx, dz)
-      if (d < 0.05) s.i = (s.i + 1) % route.length
-      else {
-        const v = Math.min(d, 0.28 * dt)
-        s.x += (dx / d) * v
-        s.z += (dz / d) * v
-        s.yaw = turnTowards(s.yaw, Math.atan2(dx, dz), Math.min(1, dt * 3))
+      const step = politeStep(s, 0.3, tx, tz, 0.28, dt)
+      if (step.state === 'arrived') s.i = (s.i + 1) % route.length
+      else if (step.state === 'walking') {
+        s.yaw = turnTowards(s.yaw, Math.atan2(step.dx, step.dz), Math.min(1, dt * 3))
         s.phase += dt * 5
-      }
+      } else still = true // waiting for the visitor, broom at rest
     }
     g.position.set(s.x, 0, s.z)
     g.rotation.y = s.yaw
     npcPositions.sweeper.set(s.x, 0, s.z)
     dynamicObstacles.set('sweeper', { x: s.x, z: s.z, r: 0.3 })
-    animateWalk(rig, s.phase, talking ? 0 : 1)
+    animateWalk(rig, s.phase, still ? 0 : 1)
 
     // broom: a pulling stroke on the ground, then lifted back
     const cyc = (t * 0.55) % 1
     const stroke = cyc < 0.6
     const k = stroke ? cyc / 0.6 : 1 - (cyc - 0.6) / 0.4
-    const swing = talking ? 0 : 0.75 - k * 1.5
+    const swing = still ? 0 : 0.75 - k * 1.5
     if (broom.current) {
       broom.current.rotation.y = swing
-      broom.current.position.y = stroke || talking ? 0 : 0.08
+      broom.current.position.y = stroke || still ? 0 : 0.08
     }
     if (rig.armL) rig.armL.rotation.set(-0.95, swing * 0.5, 0.25)
     if (rig.armR) rig.armR.rotation.set(-0.75, swing * 0.5, -0.2)
@@ -235,7 +314,7 @@ function Sweeper() {
     // push leaves touched by the broom head during the stroke
     if (head.current) {
       head.current.getWorldPosition(tmpV)
-      if (s.has && stroke && !talking) {
+      if (s.has && stroke && !still) {
         const vx = (tmpV.x - s.prev.x) / Math.max(dt, 1e-3)
         const vz = (tmpV.z - s.prev.z) / Math.max(dt, 1e-3)
         for (const l of leaves) {
@@ -308,7 +387,7 @@ const ABBOT_SPEED = 0.5
 function Abbot() {
   const root = useRef<THREE.Group>(null)
   const rig = useMemo(newRig, [])
-  const st = useRef({ i: 1, x: ABBOT_ROUTE[0].x, z: ABBOT_ROUTE[0].z, yaw: 0, phase: 0, pauseUntil: 0, pausedAt: 0 })
+  const st = useRef({ i: 1, x: ABBOT_ROUTE[0].x, z: ABBOT_ROUTE[0].z, yaw: 0, phase: 0, pauseUntil: 0, pausedAt: 0, detour: [] as Walker['detour'], wait: 0 })
   // skinned model from public/characters/characters.json, if one is provided
   const [spec, setSpec] = useState<CharacterSpec | undefined>()
   useEffect(() => {
@@ -348,23 +427,18 @@ function Abbot() {
       }
     } else {
       const stop = ABBOT_ROUTE[s.i]
-      const dx = stop.x - s.x
-      const dz = stop.z - s.z
-      const d = Math.hypot(dx, dz)
-      if (d < 0.05) {
+      const step = politeStep(s, 0.35, stop.x, stop.z, ABBOT_SPEED, dt)
+      if (step.state === 'arrived') {
         if (stop.pause) {
           s.pausedAt = t
           s.pauseUntil = t + stop.pause
         }
         s.i = (s.i + 1) % ABBOT_ROUTE.length
-      } else {
-        const v = Math.min(d, ABBOT_SPEED * dt)
-        s.x += (dx / d) * v
-        s.z += (dz / d) * v
-        s.yaw = turnTowards(s.yaw, Math.atan2(dx, dz), Math.min(1, dt * 2.5))
+      } else if (step.state === 'walking') {
+        s.yaw = turnTowards(s.yaw, Math.atan2(step.dx, step.dz), Math.min(1, dt * 2.5))
         s.phase += dt * 4.2
         walking = true
-      }
+      } else joined = true // waiting for the visitor to pass, palms joined
     }
     g.position.set(s.x, 0, s.z)
     g.rotation.y = s.yaw
@@ -469,6 +543,10 @@ function Reader() {
 }
 
 export function Npcs() {
+  useEffect(() => {
+    // dev-only hook so automated tests can follow the walking monks
+    if (import.meta.env.DEV) Object.assign(window as unknown as Record<string, unknown>, { __npcs: npcPositions })
+  }, [])
   return (
     <>
       <Leaves />

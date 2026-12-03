@@ -5,6 +5,7 @@ import { Monk, newRig } from './npc/Monk'
 import { heldKeys, joystick, now, player, clearAction } from '../lib/player'
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { zoneAt } from '../lib/zones'
+import { dynamicObstacles } from '../lib/navigation'
 import { AnimatedCharacter, CharacterBoundary, loadManifest, type AnimState, type CharacterSpec, type CharacterState } from './character/AnimatedCharacter'
 import { useStore } from '../store'
 import { poseVisitor } from './visitorPose'
@@ -50,6 +51,32 @@ function useKeyboard() {
       window.removeEventListener('blur', blur)
     }
   }, [])
+}
+
+/**
+ * The walking monks have no physics colliders (a kinematic body moving into the character controller
+ * shoves the visitor), so the visitor is kept out of them here: the part of the step that would go into
+ * a monk is removed, which slides the visitor around them. Never moves the visitor by itself.
+ * Returns true when a monk is in the way.
+ */
+function keepOutOfNpcs(p: { x: number; z: number }, want: { x: number; z: number }) {
+  let blocked = false
+  for (const o of dynamicObstacles.values()) {
+    const rx = p.x - o.x
+    const rz = p.z - o.z
+    const dist = Math.hypot(rx, rz)
+    const min = o.r + CAPSULE.radius
+    if (dist < 1e-4 || Math.hypot(rx + want.x, rz + want.z) >= min) continue
+    const nx = rx / dist
+    const nz = rz / dist
+    const into = -(want.x * nx + want.z * nz)
+    const cut = into - Math.max(0, dist - min)
+    if (cut <= 0) continue
+    want.x += nx * cut
+    want.z += nz * cut
+    blocked = true
+  }
+  return blocked
 }
 
 /** Ring shown where the player clicked to walk. */
@@ -212,17 +239,20 @@ export function Player() {
         fall.current = Math.min(fall.current + GRAVITY * dt, 20)
         // limit the vertical step per frame so a slow frame cannot push the capsule through a floor
         want.y = -Math.min(fall.current * dt, 0.12)
+        const p = rb.translation()
+        const wanted = Math.hypot(want.x, want.z)
+        const npcBlocked = keepOutOfNpcs(p, want)
         controller.computeColliderMovement(col, want)
         const m = controller.computedMovement()
         if (controller.computedGrounded()) fall.current = 0
-        const p = rb.translation()
         const next = { x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }
         rb.setNextKinematicTranslation(next)
         player.pos.set(next.x, next.y, next.z)
         if (moving) {
           // give up on a click target we cannot reach
-          const progress = Math.hypot(m.x, m.z) / Math.max(1e-6, Math.hypot(want.x, want.z))
-          s.stuck = progress > 0.2 ? 0 : s.stuck + dt
+          const progress = Math.hypot(m.x, m.z) / Math.max(1e-6, wanted)
+          // a monk in the way soon steps aside, so wait longer before giving up
+          s.stuck = progress > 0.2 ? 0 : s.stuck + (npcBlocked ? dt / 6 : dt)
           if (s.stuck > 0.5 && player.target) {
             player.target = null
             player.waypoints = []

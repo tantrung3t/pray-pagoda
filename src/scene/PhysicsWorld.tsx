@@ -1,8 +1,6 @@
-// Rapier colliders for the pagoda grounds (built from lib/colliders.ts) and for the walking monks.
-import { useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
-import { CuboidCollider, CylinderCollider, CapsuleCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
-import { dynamicObstacles } from '../lib/navigation'
+// Rapier colliders for the pagoda grounds (built from lib/colliders.ts).
+import { useMemo } from 'react'
+import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import { floorShapes, obstacleShapes, type Shape } from '../lib/colliders'
 
 function ShapeCollider({ s }: { s: Shape }) {
@@ -26,27 +24,13 @@ function Statics() {
   )
 }
 
-/** Kinematic capsules that follow the walking monks. */
-function NpcBody({ id }: { id: string }) {
-  const body = useRef<RapierRigidBody>(null)
-  useFrame(() => {
-    const o = dynamicObstacles.get(id)
-    if (o && body.current) body.current.setNextKinematicTranslation({ x: o.x, y: 0, z: o.z })
-  })
-  const start = dynamicObstacles.get(id) ?? { x: 0, z: -100 }
-  return (
-    <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[start.x, 0, start.z]}>
-      <CapsuleCollider args={[0.45, 0.3]} position={[0, 0.75, 0]} />
-    </RigidBody>
-  )
-}
-
 export function PhysicsWorld() {
   return (
     <>
+      {/* the walking monks have no colliders: a kinematic body moving into the visitor's character
+          controller shoves the visitor. Player.tsx keeps the visitor out of them and the monks step
+          around the visitor (npc/Npcs.tsx), so nobody pushes anybody. */}
       <Statics />
-      <NpcBody id="abbot" />
-      <NpcBody id="sweeper" />
     </>
   )
 }
