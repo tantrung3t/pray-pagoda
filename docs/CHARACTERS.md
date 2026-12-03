@@ -10,7 +10,7 @@ The animation clips are in `public/characters/` (Mixamo, FBX Binary, Without Ski
 | State in the game | File | Length | Playback |
 |---|---|---|---|
 | idle   | `idle.fbx`     | 9.9 s  | loops |
-| walk   | `walking.fbx`  | 1.0 s  | loops, in place; rate follows the walking speed |
+| walk   | `walking.fbx`  | 0.97 s | loops, in place (Mixamo *In Place*, 29 frames); rate follows the walking speed (`walkSpeed`) |
 | pray   | `praying.fbx`  | 6.7 s  | once (kneels on one knee, joins hands, lowers them), sped up to fit the 5.5 s action |
 | ring   | (none)         |        | falls back to `bow` (one bow fitted to the 1.6 s action), then `pray` |
 | bow    | `bowing.fbx`   | 2.75 s | standing bow; loops, retimed so three bows fill the 9 s action |
@@ -71,7 +71,11 @@ Models:
   the file names (keys: `visitor`, `abbot`). Any state may be left out: `ring` falls back to `bow`, then `pray`; others fall back to `idle`.
 - `height` is the character's height in metres; `rotateY` (radians) turns a model that does not face +z;
   `walkSpeed` (m/s, default 0.97 x height, i.e. 1.6 m/s at 1.65 m) is the ground speed the walk clip
-  covers at normal playback, used to keep the steps in sync with the movement.
+  covers at normal playback, used to keep the steps in sync with the movement. Measure it on the model:
+  play the in-place clip and take the backward speed of the planted foot (toe) while it is on the ground.
+  The current `walking.fbx` gives 1.58 m/s on `visitor_male` (0.93 x height) and 1.40 m/s on
+  `visitor_female` (0.875 x height), set in the manifest; at the player's 2.3 m/s the clip then plays at
+  1.46x / 1.64x and a planted toe slips at most about 4 cm per step. The abbot keeps the default.
 - `.glb` files work too, and one `.glb` may hold several clips: write `"file.glb#clipName"`.
 
 How the clips are played:

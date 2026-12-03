@@ -16,6 +16,7 @@
   "visitor_male": {
     "model": "visitor_male.glb",
     "height": 1.7,
+    "walkSpeed": 1.58,
     "animations": {
       "idle": "visitor_male.glb#idle",
       "walk": "walking.fbx",
@@ -30,6 +31,7 @@
   "visitor_female": {
     "model": "visitor_female.glb",
     "height": 1.6,
+    "walkSpeed": 1.4,
     "animations": {
       "idle": "visitor_female.glb#idle",
       "walk": "walking.fbx",
