@@ -27,7 +27,15 @@ export interface CharacterSpec {
   animations: Partial<Record<AnimState, string>>
 }
 
-export type CharacterManifest = Partial<Record<'visitor' | 'abbot' | 'novice', CharacterSpec>>
+export type CharacterManifest = Partial<Record<'visitor' | 'visitor_male' | 'visitor_female' | 'abbot' | 'novice', CharacterSpec>>
+
+/** Player models the user can choose between ("Nhân vật: Nam / Nữ"). */
+export type VisitorModel = 'male' | 'female'
+
+/** The visitor character for a chosen model: `visitor_<model>`, else the generic `visitor` entry, else the other model. */
+export function visitorSpec(m: CharacterManifest, model: VisitorModel): CharacterSpec | undefined {
+  return m[`visitor_${model}`] ?? m.visitor ?? m[model === 'male' ? 'visitor_female' : 'visitor_male']
+}
 
 const BASE = `${import.meta.env.BASE_URL}characters/`
 
@@ -224,17 +232,36 @@ interface Props {
   getState: () => CharacterState
   /** shown instead when the model cannot be loaded */
   fallback?: ReactNode
+  /** colour multiplied into the clothing material (the mesh named "shirt"), e.g. a visitor's robe colour online */
+  tint?: string
 }
 
 /** A skinned character driven by an AnimationMixer, cross-fading between states. Suspends while loading. */
-export function AnimatedCharacter({ spec, getState, fallback = null }: Props) {
+export function AnimatedCharacter({ spec, getState, fallback = null, tint }: Props) {
   const gl = useThree((s) => s.gl)
   const asset = use(useMemo(() => loadCharacter(spec, gl), [spec, gl]))
-  return asset ? <SkinnedCharacter spec={spec} asset={asset} getState={getState} /> : fallback
+  return asset ? <SkinnedCharacter spec={spec} asset={asset} getState={getState} tint={tint} /> : fallback
 }
 
-function SkinnedCharacter({ spec, asset, getState }: { spec: CharacterSpec; asset: Asset; getState: () => CharacterState }) {
+/** Tinted copies of a clothing material, shared by all characters wearing the same colour (textures stay shared). */
+const tinted = new Map<string, THREE.Material>()
+function tintedMaterial(m: THREE.Material, tint: string) {
+  const key = `${m.uuid}|${tint}`
+  let t = tinted.get(key)
+  if (!t) {
+    t = m.clone()
+    ;(t as THREE.MeshStandardMaterial).color?.set(tint)
+    tinted.set(key, t)
+  }
+  return t
+}
+
+/** Model height (bounding box of the bind pose), measured once per loaded model. */
+const heights = new WeakMap<THREE.Object3D, number>()
+
+function SkinnedCharacter({ spec, asset, getState, tint }: { spec: CharacterSpec; asset: Asset; getState: () => CharacterState; tint?: string }) {
   const { object, scale } = useMemo(() => {
+    // SkeletonUtils.clone shares geometry, materials and textures; only the bones are new
     const object = cloneSkinned(asset.scene)
     object.traverse((o) => {
       const m = o as THREE.Mesh
@@ -242,13 +269,18 @@ function SkinnedCharacter({ spec, asset, getState }: { spec: CharacterSpec; asse
         m.castShadow = true
         m.receiveShadow = true
         m.frustumCulled = false // skinned bounds do not follow the animation
+        if (tint && m.name === 'shirt' && !Array.isArray(m.material)) m.material = tintedMaterial(m.material, tint)
       }
     })
-    object.updateMatrixWorld(true)
-    const box = new THREE.Box3().setFromObject(object, true)
-    const h = box.max.y - box.min.y || 1
+    let h = heights.get(asset.scene)
+    if (h === undefined) {
+      object.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(object, true)
+      h = box.max.y - box.min.y || 1
+      heights.set(asset.scene, h)
+    }
     return { object, scale: (spec.height ?? 1.65) / h }
-  }, [asset, spec.height])
+  }, [asset, spec.height, tint])
 
   const mixer = useMemo(() => new THREE.AnimationMixer(object), [object])
   const actions = useMemo(() => {

@@ -6,10 +6,10 @@ import { heldKeys, joystick, now, player, clearAction } from '../lib/player'
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { zoneAt } from '../lib/zones'
 import { dynamicObstacles } from '../lib/navigation'
-import { AnimatedCharacter, CharacterBoundary, loadManifest, type AnimState, type CharacterSpec, type CharacterState } from './character/AnimatedCharacter'
+import { AnimatedCharacter, CharacterBoundary, loadManifest, visitorSpec, type AnimState, type CharacterManifest, type CharacterState } from './character/AnimatedCharacter'
 import { useStore } from '../store'
 import { poseVisitor } from './visitorPose'
-import { robeMaterial } from './robes'
+import { robeColor, robeMaterial } from './robes'
 import { useNet } from '../net/store'
 
 const WALK_SPEED = 2.3
@@ -110,11 +110,13 @@ export function Player() {
   const [sitting, setSitting] = useState(false)
   const st = useRef({ phase: 0, stuck: 0, zoneTimer: 0 })
   const camDir = useMemo(() => new THREE.Vector3(), [])
-  // skinned character from public/characters/characters.json, if one is provided
-  const [visitorSpec, setVisitorSpec] = useState<CharacterSpec | undefined>()
+  // skinned character from public/characters/characters.json (the model chosen on the start screen), if provided
+  const [manifest, setManifest] = useState<CharacterManifest>({})
   useEffect(() => {
-    loadManifest().then((m) => setVisitorSpec(m.visitor))
+    loadManifest().then(setManifest)
   }, [])
+  const model = useNet((n) => n.model)
+  const spec = useMemo(() => visitorSpec(manifest, model), [manifest, model])
   const moveSpeed = useRef(0) // m/s, so the walk clip's steps match the movement
   const animState = useMemo(
     () => (): CharacterState => {
@@ -321,10 +323,10 @@ export function Player() {
         <CapsuleCollider ref={collider} args={[CAPSULE.half, CAPSULE.radius]} position={[0, CAPSULE.half + CAPSULE.radius, 0]} />
       </RigidBody>
       <group ref={root}>
-        {visitorSpec ? (
-          <CharacterBoundary fallback={figure}>
+        {spec ? (
+          <CharacterBoundary key={model} fallback={figure}>
             <Suspense fallback={figure}>
-              <AnimatedCharacter spec={visitorSpec} getState={animState} fallback={figure} />
+              <AnimatedCharacter spec={spec} getState={animState} fallback={figure} tint={look === null ? undefined : robeColor(look)} />
             </Suspense>
           </CharacterBoundary>
         ) : (

@@ -12,6 +12,7 @@ import { lunarLabel, lunarOccasion, solarToLunar } from '../lib/lunar'
 import { setMuted } from '../lib/audio'
 import { setMusicOn } from '../lib/music'
 import type { TimeMode } from '../lib/world'
+import { MODELS, useNet } from '../net/store'
 
 const TIME_OPTIONS: { key: TimeMode; label: string; icon: string }[] = [
   { key: 'auto', label: 'Theo giờ thật', icon: '🕰️' },
@@ -38,6 +39,8 @@ export function Hud() {
   const lunar = useMemo(() => solarToLunar(new Date()), [])
   const occasion = lunarOccasion(lunar)
   const [hint, setHint] = useState(true)
+  const model = useNet((n) => n.model)
+  const setModel = useNet((n) => n.setModel)
   const [travelOpen, setTravelOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const touch = useTouchDevice()
@@ -124,6 +127,22 @@ export function Hud() {
                     <span aria-hidden>{s.quality === q ? '●' : '○'}</span> {QUALITY[q].label}
                   </button>
                 ))}
+                <div className="travel-title settings-section">Nhân vật</div>
+                <div className="segmented settings-model" role="radiogroup" aria-label="Nhân vật">
+                  {MODELS.map((m) => (
+                    <button
+                      key={m.key}
+                      role="radio"
+                      aria-checked={model === m.key}
+                      className={model === m.key ? 'on' : ''}
+                      onClick={() => {
+                        if (model !== m.key) setModel(m.key)
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
                 <label className="travel-title" htmlFor="lamp-brightness">
                   Độ sáng đèn
                 </label>

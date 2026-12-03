@@ -12,5 +12,33 @@
       "toss": "throwing.fbx",
       "talk": "talking.fbx"
     }
+  },
+  "visitor_male": {
+    "model": "visitor_male.glb",
+    "height": 1.7,
+    "animations": {
+      "idle": "visitor_male.glb#idle",
+      "walk": "walking.fbx",
+      "pray": "praying.fbx",
+      "bow": "bowing.fbx",
+      "sit": "sitting.fbx",
+      "crouch": "kneeling.fbx",
+      "toss": "throwing.fbx",
+      "talk": "talking.fbx"
+    }
+  },
+  "visitor_female": {
+    "model": "visitor_female.glb",
+    "height": 1.6,
+    "animations": {
+      "idle": "visitor_female.glb#idle",
+      "walk": "walking.fbx",
+      "pray": "praying.fbx",
+      "bow": "bowing.fbx",
+      "sit": "sitting.fbx",
+      "crouch": "kneeling.fbx",
+      "toss": "throwing.fbx",
+      "talk": "talking.fbx"
+    }
   }
 }

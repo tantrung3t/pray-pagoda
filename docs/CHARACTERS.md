@@ -28,11 +28,27 @@ Models:
   material, roughness 0.85, metalness 0). The base colour was retouched in texture space: closed,
   downcast eyes, eyebrows, a small calm smile and a soft shadow under the nose were painted onto the face,
   and grey-blue patches on the hands, chin/neck and feet were repainted with the skin tone. 610 KB.
-- **Visitor: still missing** (a Mixamo character downloaded *With Skin*). Until a `visitor` entry exists in
-  `characters.json`, the player keeps the procedural figure.
-
-`public/characters/characters.json` currently lists only the abbot; `characters.example.json` shows a
-visitor entry.
+- **Visitor, male / female** (`visitor_male.glb`, `visitor_female.glb`, the player character): two Mixamo
+  characters downloaded *With Skin* with their "Standing Idle" clip, which is kept as `#idle`. The player
+  picks one on the start screen ("Nhân vật: Nam / Nữ", also in the ⚙️ menu); the choice is stored with
+  the name under `chua-ao-net` (src/net/store.ts, `model`). Conversion (scripts outside the repository):
+  - three.js FBXLoader in Node; FBXLoader nests a duplicate bone for every extra skinned mesh that uses
+    it, so the converter keeps one bone per name, remaps every mesh's skin indices to that single
+    skeleton and merges the meshes per material: `body` (skin, trousers, shoes; plus the zip on the
+    female), `shirt` (separate so it can be tinted) and `hair` (eyelashes, and the female's hair cards).
+    Three draw calls per character, one skin, 65 joints.
+  - Bones renamed from `mixamorig12Hips` / `mixamorig6Hips` to `mixamorigHips`, so the shared clips bind
+    by name; the root is scaled to the target height (1.70 m / 1.60 m; `height` in the manifest).
+  - GLTFExporter, then glTF-Transform: weld (male 23.6k vertices, kept as is), simplify the female to
+    about 25.8k vertices, scene-wide quantization (one quantization volume, so the three meshes keep one
+    skin), meshopt; WebP textures: 2048 px base colour (from 4096), 1024 px normal map, 1024 px hair
+    (RGBA, alpha-tested at 0.4, double-sided). Matte: roughness 0.8, metalness 0; the specular and
+    gloss maps are dropped. About 0.96 MB (male) and 1.07 MB (female), from 55 / 53 MB FBX.
+- **Choosing the visitor**: `visitor_<model>` is used, else a generic `visitor` entry, else the other
+  model; without any, the procedural figure stays. The procedural figure is also shown while the model
+  loads and if it fails.
+- **Online**, the shirt material is multiplied by the visitor's robe colour (`look`), for the local player
+  and for the others. Tinted materials are shared per colour; geometry and textures are shared by all.
 
 ## 1. Get the files from Mixamo (free, needs an Adobe account)
 

@@ -74,6 +74,8 @@ button.chat-name:hover { text-decoration: underline; }
 }
 .intro-name input:focus { border-color: var(--gold); }
 .intro-name small { font-size: 12px; color: var(--muted); opacity: 0.9; text-shadow: 0 1px 6px #000; }
+.intro-model { display: flex; align-items: center; justify-content: center; gap: 10px; margin: -6px auto 18px; font-size: 14px; color: var(--muted); text-shadow: 0 1px 6px #000; }
+.intro-model .segmented button { min-width: 56px; padding: 6px 14px; font-size: 14px; color: var(--text); }
 .intro-online { font-size: 13px; color: var(--muted); margin: -12px 0 18px; text-shadow: 0 1px 6px #000; }
 .intro-online .dot { color: #7ed08a; }
 
@@ -90,6 +92,8 @@ button.chat-name:hover { text-decoration: underline; }
   .intro-date { margin-bottom: 12px; }
   .intro-name { margin-bottom: 10px; gap: 4px; }
   .intro-name input { padding: 7px 14px; }
+  .intro-model { margin: -2px auto 10px; }
+  .intro-model .segmented button { padding: 4px 12px; }
   .intro-online { margin: -4px 0 10px; }
   .intro-hint { margin-top: 10px; }
 }

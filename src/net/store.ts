@@ -1,9 +1,10 @@
 // Multiplayer state for the UI: connection status, the other players, chat (session only).
-// Kept apart from the main store (src/store.ts): only the display name and look are persisted, under
-// their own key; chat messages are never stored.
+// Kept apart from the main store (src/store.ts): only the display name, look and player model are
+// persisted, under their own key; chat messages are never stored.
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { CHAT_MAX, LOOKS, cleanName } from './protocol'
+import type { VisitorModel } from '../scene/character/AnimatedCharacter'
 
 /**
  * - solo: no name given (or not entered yet), no connection
@@ -47,6 +48,8 @@ interface NetState {
   name: string
   /** robe colour index (persisted, chosen at random once) */
   look: number
+  /** player character chosen on the start screen (persisted) */
+  model: VisitorModel
   status: NetStatus
   room: number | null
   myId: string | null
@@ -66,10 +69,17 @@ interface NetState {
   unread: number
 
   setName: (n: string) => void
+  setModel: (m: VisitorModel) => void
   toggleMute: (name: string) => void
   setChatOpen: (on: boolean) => void
   setLogOpen: (on: boolean) => void
 }
+
+/** Player characters to choose from, with their labels (see public/characters/characters.json). */
+export const MODELS: { key: VisitorModel; label: string }[] = [
+  { key: 'male', label: 'Nam' },
+  { key: 'female', label: 'Nữ' },
+]
 
 let logKey = 0
 export const nextKey = () => ++logKey
@@ -79,6 +89,7 @@ export const useNet = create<NetState>()(
     (set) => ({
       name: '',
       look: Math.floor(Math.random() * LOOKS),
+      model: 'male',
       status: 'solo',
       room: null,
       myId: null,
@@ -94,6 +105,7 @@ export const useNet = create<NetState>()(
       unread: 0,
 
       setName: (n) => set({ name: cleanName(n) }),
+      setModel: (model) => set({ model: model === 'female' ? 'female' : 'male' }),
       toggleMute: (name) =>
         set((s) => {
           const muted = { ...s.muted }
@@ -106,7 +118,12 @@ export const useNet = create<NetState>()(
     }),
     {
       name: 'chua-ao-net',
-      partialize: (s) => ({ name: s.name, look: s.look }),
+      partialize: (s) => ({ name: s.name, look: s.look, model: s.model }),
+      // older saves have no model; anything unexpected becomes the default
+      merge: (saved, current) => {
+        const p = (saved ?? {}) as Partial<NetState>
+        return { ...current, ...p, model: p.model === 'female' ? 'female' : 'male' }
+      },
     },
   ),
 )

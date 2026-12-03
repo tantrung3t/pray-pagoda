@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
-import { useNet } from '../net/store'
+import { MODELS, useNet } from '../net/store'
 import { fetchPresence, goOnline } from '../net/connection'
 import { NAME_MAX, cleanName } from '../net/protocol'
 import './chat.css'
@@ -20,6 +20,8 @@ export function Intro() {
   // display name for multiplayer, prefilled from the last visit; empty = visit alone
   const [name, setName] = useState(() => useNet.getState().name)
   const online = useNet((s) => s.online)
+  const model = useNet((s) => s.model)
+  const setModel = useNet((s) => s.setModel)
   const [hasApi, setHasApi] = useState(false)
   useEffect(() => {
     fetchPresence().then((p) => setHasApi(p !== 'none' && p !== null))
@@ -65,6 +67,16 @@ export function Intro() {
             }}
           />
           <small>{cleanName(name) ? 'Những người khác trong chùa sẽ thấy tên này và lời bạn nói' : 'Không có tên: bạn sẽ vãn cảnh chùa một mình'}</small>
+        </div>
+        <div className="intro-model" role="radiogroup" aria-label="Nhân vật">
+          <span>Nhân vật:</span>
+          <div className="segmented">
+            {MODELS.map((m) => (
+              <button key={m.key} role="radio" aria-checked={model === m.key} className={model === m.key ? 'on' : ''} onClick={() => setModel(m.key)}>
+                {m.label}
+              </button>
+            ))}
+          </div>
         </div>
         {hasApi && online !== null && (
           <p className="intro-online">
