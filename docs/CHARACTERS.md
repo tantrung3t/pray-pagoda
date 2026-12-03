@@ -49,6 +49,11 @@ Models:
   loads and if it fails.
 - **Online**, the shirt material is multiplied by the visitor's robe colour (`look`), for the local player
   and for the others. Tinted materials are shared per colour; geometry and textures are shared by all.
+- **Multiplayer**: the model travels in the `join` look (`packLook`: robe + 10 × model index; old clients'
+  0–9 mean male) and the server keeps only whitelisted values (`cleanLook`). Other visitors are rendered
+  with `AnimatedCharacter` (their replicated animation state; one mixer each) within 35 m of the camera
+  and as the procedural figure beyond. A model changed in the ⚙️ menu while online is seen by the others
+  after the next connection (reload / rejoin).
 
 ## 1. Get the files from Mixamo (free, needs an Adobe account)
 

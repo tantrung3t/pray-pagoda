@@ -3,8 +3,7 @@
 // persisted, under their own key; chat messages are never stored.
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { CHAT_MAX, LOOKS, cleanName } from './protocol'
-import type { VisitorModel } from '../scene/character/AnimatedCharacter'
+import { CHAT_MAX, LOOKS, cleanName, type VisitorModel } from './protocol'
 
 /**
  * - solo: no name given (or not entered yet), no connection

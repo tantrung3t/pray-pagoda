@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { assetManager, ktx2Loader } from '../pbr'
 import { assetUrl } from '../../lib/assetUrl'
+import type { VisitorModel } from '../../net/protocol'
 
 /** Animation states used by the game. */
 export type AnimState = 'idle' | 'walk' | 'pray' | 'bow' | 'sit' | 'crouch' | 'toss' | 'ring' | 'talk' | 'sweep' | 'read'
@@ -30,7 +31,7 @@ export interface CharacterSpec {
 export type CharacterManifest = Partial<Record<'visitor' | 'visitor_male' | 'visitor_female' | 'abbot' | 'novice', CharacterSpec>>
 
 /** Player models the user can choose between ("Nhân vật: Nam / Nữ"). */
-export type VisitorModel = 'male' | 'female'
+export type { VisitorModel }
 
 /** The visitor character for a chosen model: `visitor_<model>`, else the generic `visitor` entry, else the other model. */
 export function visitorSpec(m: CharacterManifest, model: VisitorModel): CharacterSpec | undefined {

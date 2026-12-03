@@ -1,25 +1,32 @@
-// The other visitors seen online: procedural visitor figures in their robe colours, with a name tag and
-// chat bubbles. Visual only (no physics). Also reports the local player's state and shows the local
+// The other visitors seen online: the skinned character each one chose (shirt tinted with their robe
+// colour), or the light procedural figure far away / while loading, with a name tag and chat bubbles. Visual only (no physics). Also reports the local player's state and shows the local
 // player's own chat bubble.
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { Monk, newRig } from './npc/Monk'
 import { SpeechBubble } from './SpeechBubble'
 import { poseVisitor } from './visitorPose'
+import { AnimatedCharacter, CharacterBoundary, loadManifest, visitorSpec, type AnimState, type CharacterManifest, type CharacterState } from './character/AnimatedCharacter'
 import { robeColor, robeMaterial } from './robes'
 import { useNet, hideBubble } from '../net/store'
 import { remotes } from '../net/remotes'
 import { sendState } from '../net/connection'
 import { setListener } from '../lib/audio'
 import { now, player } from '../lib/player'
-import type { Anim } from '../net/protocol'
+import { lookModel, type Anim } from '../net/protocol'
 
 const NAME_Y = 1.98
 const BUBBLE_Y = 2.5
 /** name tags are hidden beyond this distance (m) */
 const TAG_RANGE = 40
+/**
+ * Beyond this distance (m) a visitor is drawn as the procedural figure instead of the skinned character
+ * (no skinning, no mixer); the band around it keeps them from flipping back and forth.
+ */
+const SKINNED_RANGE = 35
+const SKINNED_BAND = 3
 const camPos = new THREE.Vector3()
 const camDir = new THREE.Vector3()
 
@@ -95,6 +102,21 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
   const tag = useRef<HTMLDivElement>(null)
   const rig = useMemo(newRig, [])
   const [sitting, setSitting] = useState(false)
+  // the model this visitor chose, driven by their replicated animation state
+  const [manifest, setManifest] = useState<CharacterManifest>({})
+  useEffect(() => {
+    loadManifest().then(setManifest)
+  }, [])
+  const model = lookModel(look)
+  const spec = useMemo(() => visitorSpec(manifest, model), [manifest, model])
+  const [near, setNear] = useState(true)
+  const getState = useMemo(
+    () => (): CharacterState => {
+      const r = remotes.get(id)
+      return r ? { state: r.anim as AnimState, speed: r.speed } : { state: 'idle' }
+    },
+    [id],
+  )
 
   useFrame(({ camera }, dt) => {
     const r = remotes.get(id)
@@ -107,10 +129,11 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
     if ((anim === 'sit') !== sitting) setSitting(anim === 'sit')
     poseVisitor(rig, anim, now() - r.actionStart, r.phase)
     if (incense.current) incense.current.visible = anim === 'pray'
+    const d = camera.getWorldPosition(camPos).distanceTo(g.position)
+    if (near ? d > SKINNED_RANGE + SKINNED_BAND : d < SKINNED_RANGE - SKINNED_BAND) setNear(!near)
     // name tag: smaller with distance, hidden far away
     const el = tag.current
     if (el) {
-      const d = camera.getWorldPosition(camPos).distanceTo(g.position)
       const s = Math.min(1.1, Math.max(0.55, 9 / Math.max(d, 1)))
       el.style.transform = `scale(${s.toFixed(3)})`
       el.style.opacity = d > TAG_RANGE ? '0' : d > TAG_RANGE * 0.75 ? '0.6' : '1'
@@ -118,11 +141,23 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
     }
   })
 
+  const figure = (
+    <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98} robe={robeMaterial(look)}>
+      <Incense group={incense} />
+    </Monk>
+  )
+
   return (
     <group ref={root}>
-      <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98} robe={robeMaterial(look)}>
-        <Incense group={incense} />
-      </Monk>
+      {spec && near ? (
+        <CharacterBoundary key={model} fallback={figure}>
+          <Suspense fallback={figure}>
+            <AnimatedCharacter spec={spec} getState={getState} fallback={figure} tint={robeColor(look)} />
+          </Suspense>
+        </CharacterBoundary>
+      ) : (
+        figure
+      )}
       <NameTag id={id} name={name} look={look} tag={tag} />
       <ChatBubble id={id} />
     </group>

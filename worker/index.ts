@@ -35,7 +35,7 @@ import {
   cleanName,
   cleanState,
   cleanText,
-  lookIndex,
+  cleanLook,
   textLength,
   type Anim,
   type ErrorCode,
@@ -302,7 +302,7 @@ export class PagodaRoom extends DurableObject<Env> {
     }
     const base = maskProfanity(cleanName(m.n)) || 'Phật tử'
     att.n = this.uniqueName(base, ws)
-    att.l = lookIndex(m.l)
+    att.l = cleanLook(m.l)
     att.j = true
     this.save(ws, att)
     const others = this.joined().filter(([w]) => w !== ws)

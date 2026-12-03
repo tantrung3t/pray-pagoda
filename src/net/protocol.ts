@@ -40,13 +40,36 @@ export type Anim = (typeof ANIMS)[number]
 /** Number of robe colours a `look` selects from (see src/scene/RemotePlayers.tsx). */
 export const LOOKS = 10
 
+/**
+ * Player models (public/characters/characters.json: `visitor_<model>`). A look packs both choices:
+ * look = robe colour + LOOKS x model index, so 0–9 (what older clients send) is the male model.
+ */
+export const VISITOR_MODELS = ['male', 'female'] as const
+export type VisitorModel = (typeof VISITOR_MODELS)[number]
+
+/** The look value sent in `join` for a robe colour and a model. */
+export function packLook(robe: number, model: VisitorModel): number {
+  return lookIndex(robe) + LOOKS * Math.max(0, VISITOR_MODELS.indexOf(model))
+}
+
+/** The model a look selects (unknown values: the first model). */
+export function lookModel(l: unknown): VisitorModel {
+  const n = typeof l === 'number' && Number.isFinite(l) ? Math.floor(Math.abs(l)) : 0
+  return VISITOR_MODELS[Math.floor(n / LOOKS)] ?? VISITOR_MODELS[0]
+}
+
+/** Server-side validation: a look with a known robe colour and a whitelisted model. */
+export function cleanLook(l: unknown): number {
+  return packLook(lookIndex(l), lookModel(l))
+}
+
 /** A player as the server describes it in `welcome` and `j`. */
 export interface NetPlayer {
   /** player id, unique within the room for the lifetime of the connection */
   i: string
   /** display name, already sanitised and made unique in the room */
   n: string
-  /** look (robe colour index) */
+  /** look: robe colour index + LOOKS x model index (see packLook) */
   l: number
   x: number
   y: number
