@@ -37,12 +37,18 @@ Models:
     toes, eyes on the head; at most 4 influences;
   - a cloth simulation lowers the arms from the modelled pose to the idle clip's arm pose so the sleeves and
     the kasaya hang down; the robe and kasaya are weighted again in that pose and inverse-skinned to the
-    T-pose, so the idle, walking, bowing and talking poses (arms down) look natural. Raising the forearms
-    (praying, talking gestures) still lifts the sleeves stiffly;
+    T-pose, so the idle, walking and bowing poses (arms down) look natural. Raising the forearms
+    (praying, talking gestures) still lifts the sleeves stiffly, so the abbot has no `pray` or `talk`
+    clip: while he talks he stands (idle) with a small bow and slow nods, added procedurally on the spine
+    and head bones (`CharacterState.bend` / `nod`, `greetingPose` in src/scene/npc/Npcs.tsx);
+  - a light cleanup without a new simulation: in the simulated pose the kasaya's left end (which hung
+    like a wide cape) is pulled in towards the body, sideways and front to back, and then follows the
+    robe underneath; the crumpled sleeve tops and left shoulder are smoothed (Taubin); kasaya vertices
+    that ended up inside the robe are pushed back out; then the robe and kasaya are bound again;
   - the bust faces under the robe and the trousers above the robe's hem are removed (they poked through);
     the transparent eye shell is dropped;
   - original 1024 px textures as WebP (base colour, normal map), matte cloth (roughness 0.8, metalness 0,
-    double-sided), glTF-Transform: sandals simplified, quantization, meshopt. 29k triangles, 0.86 MB.
+    double-sided), glTF-Transform: sandals simplified, quantization, meshopt. 29k triangles, 0.84 MB.
   It walks with `walking.fbx` (`walkSpeed` 1.45 m/s measured on this model; the abbot's 0.5 m/s plays it
   at about 0.34x).
 - **Visitor, male / female** (`visitor_male.glb`, `visitor_female.glb`, the player character): two Mixamo

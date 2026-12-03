@@ -219,6 +219,40 @@ export interface CharacterState {
   speed?: number
   /** how long the state lasts in seconds, if known: clips are retimed to fit it */
   duration?: number
+  /** forward bend of the upper body in radians, added on top of the clip (e.g. a small bow) */
+  bend?: number
+  /** forward tilt of the head in radians, added on top of the clip (e.g. a nod) */
+  nod?: number
+}
+
+/** Bones that carry the procedural bend and nod, and each one's share of it. */
+const BEND_BONES: [string, number][] = [
+  ['Spine', 0.25],
+  ['Spine1', 0.35],
+  ['Spine2', 0.4],
+]
+const NOD_BONES: [string, number][] = [
+  ['Neck', 0.4],
+  ['Head', 0.6],
+]
+const _q = new THREE.Quaternion()
+const _qRoot = new THREE.Quaternion()
+const _qParent = new THREE.Quaternion()
+const _axis = new THREE.Vector3()
+
+/**
+ * Tilts bones forward on top of the current animation: a rotation about the model's left-right axis
+ * (+x, the model faces +z), shared out over the bones. Expects up-to-date world matrices.
+ */
+function addPitch(root: THREE.Object3D, bones: [THREE.Bone, number][], angle: number) {
+  root.getWorldQuaternion(_qRoot)
+  for (const [bone, share] of bones) {
+    if (!bone.parent) continue
+    // the model's x axis in the parent's frame (rotations about it leave it unchanged, so the order does not matter)
+    bone.parent.getWorldQuaternion(_qParent)
+    _axis.set(1, 0, 0).applyQuaternion(_qRoot).applyQuaternion(_qParent.invert())
+    bone.quaternion.premultiply(_q.setFromAxisAngle(_axis, angle * share))
+  }
 }
 
 /**
@@ -302,6 +336,15 @@ function SkinnedCharacter({ spec, asset, getState, tint }: { spec: CharacterSpec
     }
     return out
   }, [mixer, asset])
+  // bones for the procedural bend and nod (Mixamo names, with or without the "mixamorig" prefix)
+  const pitchBones = useMemo(() => {
+    const byName = new Map<string, THREE.Bone>()
+    object.traverse((o) => {
+      if ((o as THREE.Bone).isBone) byName.set(o.name.replace(/^mixamorig:?/, ''), o as THREE.Bone)
+    })
+    const pick = (list: [string, number][]) => list.flatMap(([n, w]): [THREE.Bone, number][] => (byName.has(n) ? [[byName.get(n)!, w]] : []))
+    return { bend: pick(BEND_BONES), nod: pick(NOD_BONES) }
+  }, [object])
   const current = useRef<AnimState | null>(null)
   useEffect(() => {
     // (re)start from scratch after mounting, e.g. after React StrictMode's test unmount
@@ -312,7 +355,7 @@ function SkinnedCharacter({ spec, asset, getState, tint }: { spec: CharacterSpec
   }, [mixer])
 
   useFrame((_, dt) => {
-    const { state, speed = 1, duration } = getState()
+    const { state, speed = 1, duration, bend = 0, nod = 0 } = getState()
     // fall back to a related clip when the exact one was not supplied
     const resolved: AnimState = actions[state] ? state : (FALLBACK[state]?.find((f) => actions[f]) ?? (state === 'walk' || !actions.idle ? state : 'idle'))
     if (resolved !== current.current) {
@@ -331,6 +374,11 @@ function SkinnedCharacter({ spec, asset, getState, tint }: { spec: CharacterSpec
     const clipSpeed = spec.walkSpeed ?? WALK_CLIP_SPEED_PER_M * (spec.height ?? 1.65)
     if (walk) walk.timeScale = resolved === 'walk' ? THREE.MathUtils.clamp(speed / clipSpeed, 0.25, 2) : 1
     mixer.update(dt)
+    if (bend || nod) {
+      object.updateMatrixWorld(true)
+      if (bend) addPitch(object, pitchBones.bend, bend)
+      if (nod) addPitch(object, pitchBones.nod, nod)
+    }
   })
 
   return (

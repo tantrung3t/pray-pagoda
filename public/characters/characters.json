@@ -6,12 +6,10 @@
     "animations": {
       "idle": "idle.fbx",
       "walk": "walking.fbx",
-      "pray": "praying.fbx",
       "bow": "bowing.fbx",
       "sit": "sitting.fbx",
       "crouch": "kneeling.fbx",
-      "toss": "throwing.fbx",
-      "talk": "talking.fbx"
+      "toss": "throwing.fbx"
     }
   },
   "visitor_male": {

@@ -120,20 +120,24 @@ function Leaves() {
 /* Shared helpers                                                       */
 /* ------------------------------------------------------------------ */
 
+const TALK_MS = 6000
+
 function useTalk(id: NpcId, lines: string[]) {
   const [text, setText] = useState<string | null>(null)
   const until = useRef(0)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
   const talk = (e?: ThreeEvent<MouseEvent>) => {
     e?.stopPropagation()
     const line = lines[Math.floor(Math.random() * lines.length)]
     setText(line)
-    until.current = performance.now() + 6000
-    clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setText(null), 6000)
+    until.current = performance.now() + TALK_MS
   }
   const isTalking = () => performance.now() < until.current
+  /** seconds since the current line started */
+  const talkTime = () => (performance.now() - (until.current - TALK_MS)) / 1000
+  // the bubble closes on the same clock as the talking pose (a timer could drift from the frame clock)
+  useFrame(() => {
+    if (text !== null && !isTalking()) setText(null)
+  })
   useEffect(() => {
     npcTalk[id] = () => talk()
     return () => {
@@ -144,7 +148,7 @@ function useTalk(id: NpcId, lines: string[]) {
     onPointerOver: () => (document.body.style.cursor = 'pointer'),
     onPointerOut: () => (document.body.style.cursor = ''),
   }
-  return { text, talk, isTalking, close: () => setText(null), hover }
+  return { text, talk, isTalking, talkTime, close: () => setText(null), hover }
 }
 
 const turnTowards = (current: number, target: number, k: number) => {
@@ -384,6 +388,15 @@ const ABBOT_ROUTE: Stop[] = [
 /** walking speed in m/s: slow, mindful steps */
 const ABBOT_SPEED = 0.5
 
+/** The abbot's greeting while he talks, `t` seconds into a line: a small bow, then a slow nod every few seconds. */
+function greetingPose(t: number) {
+  const BOW_S = 1.8
+  const bend = t < BOW_S ? 0.32 * Math.sin((Math.PI * t) / BOW_S) ** 2 : 0
+  const k = ((t - BOW_S) % 2.4) / 2.4 // nod cycle
+  const nod = (t < BOW_S ? bend * 0.6 : 0) + (t >= BOW_S && k < 0.5 ? 0.16 * Math.sin(Math.PI * 2 * k) ** 2 : 0)
+  return { bend, nod }
+}
+
 function Abbot() {
   const root = useRef<THREE.Group>(null)
   const rig = useMemo(newRig, [])
@@ -395,7 +408,7 @@ function Abbot() {
   }, [])
   const anim = useRef<CharacterState>({ state: 'idle' })
   const getState = useMemo(() => () => anim.current, [])
-  const { text, talk, isTalking, close, hover } = useTalk('abbot', [
+  const { text, talk, isTalking, talkTime, close, hover } = useTalk('abbot', [
     'A Di Đà Phật. Chúc thí chủ một ngày an lạc.',
     'Tâm an thì cảnh an.',
     'Mỗi bước chân đều có thể là một bước chân thiền.',
@@ -444,7 +457,15 @@ function Abbot() {
     g.rotation.y = s.yaw
     npcPositions.abbot.set(s.x, 0, s.z)
     dynamicObstacles.set('abbot', { x: s.x, z: s.z, r: 0.35 })
-    anim.current = talking ? { state: 'talk' } : bowing !== null ? { state: 'bow', duration: bowing } : walking ? { state: 'walk', speed: ABBOT_SPEED } : { state: 'idle' }
+    // talking: standing (no gesture clip: the wide sleeves do not follow raised forearms well), with a
+    // small bow as he starts and a gentle nod now and then
+    anim.current = talking
+      ? { state: 'idle', ...greetingPose(talkTime()) }
+      : bowing !== null
+        ? { state: 'bow', duration: bowing }
+        : walking
+          ? { state: 'walk', speed: ABBOT_SPEED }
+          : { state: 'idle' }
     animateWalk(rig, s.phase, walking ? 1 : 0)
     if (rig.body) rig.body.rotation.x = bowAmount * 0.35
     // palms joined at the chest when pausing; gentle swing when walking
