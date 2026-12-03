@@ -6,9 +6,27 @@
 // - The local player is never delayed: movement stays local and is only reported (sendState).
 // - A ping every 5 s while the tab is visible measures the round trip; the server's runtime answers it
 //   without waking the room, so idle rooms can still hibernate.
-import { MAX_ROOMS, PING, PONG, PROTOCOL_VERSION, ROOM_CAPACITY, cleanName, type Anim, type ClientMessage, type NetPlayer, type ServerMessage } from './protocol'
+// - The visitor's actions (lanterns, ribbons, incense, bell, bows, chanting) are shared with sendEvent();
+//   other visitors' actions are handed to ./shared.
+import {
+  EVENT_RULES,
+  MAX_ROOMS,
+  PING,
+  PONG,
+  PROTOCOL_VERSION,
+  ROOM_CAPACITY,
+  cleanName,
+  newEventId,
+  type Anim,
+  type ClientMessage,
+  type EventData,
+  type EventKind,
+  type NetPlayer,
+  type ServerMessage,
+} from './protocol'
 import { hideBubble, pushLog, showBubble, useNet } from './store'
 import { Remote, remotes } from './remotes'
+import { applyEvent, applySnapshot, clearShared, markOwn, noteServerTime, playerLeft } from './shared'
 
 const API = `${import.meta.env.BASE_URL}api/`
 const PING_EVERY_MS = 5000
@@ -26,6 +44,8 @@ let retryTimer: number | undefined
 let pingTimer: number | undefined
 let pingSentAt = 0
 let listening = false
+/** protocol version of the room's server (events need 2) */
+let serverVersion = 0
 
 const set = useNet.setState
 
@@ -123,7 +143,9 @@ function open() {
       clearTimeout(timeout)
     }
     if (m.t === 'full') full = true
-    handle(m)
+    // when the message arrived (the event's time stamp), not when a busy page gets round to it
+    const arrival = e.timeStamp > 0 ? Math.min(Date.now(), performance.timeOrigin + e.timeStamp) : Date.now()
+    handle(m, arrival)
   }
   sock.onclose = (e) => {
     clearTimeout(timeout)
@@ -165,6 +187,8 @@ function retry() {
 function reset(status: 'solo' | 'connecting') {
   clearInterval(pingTimer)
   remotes.clear()
+  // other visitors' lanterns, ribbons and incense stay while reconnecting (the next `welcome` replaces them)
+  if (status === 'solo') clearShared()
   const bubbles = useNet.getState().bubbles
   for (const id of Object.keys(bubbles)) hideBubble(id)
   set({ status, players: {}, myId: null, myName: null, room: null, rtt: null })
@@ -181,13 +205,16 @@ function addRemote(p: NetPlayer) {
   remotes.set(p.i, r)
 }
 
-function handle(m: ServerMessage) {
+function handle(m: ServerMessage, arrival = Date.now()) {
   switch (m.t) {
     case 'welcome': {
       attempt = 0
       fullRooms = 0
       room = m.room
+      serverVersion = m.v
       remotes.clear()
+      if (typeof m.now === 'number') noteServerTime(m.now, true, arrival)
+      applySnapshot(Array.isArray(m.ev) ? m.ev : [])
       const players: Record<string, { id: string; name: string; look: number }> = {}
       for (const p of m.p) {
         players[p.i] = { id: p.i, name: p.n, look: p.l }
@@ -206,6 +233,7 @@ function handle(m: ServerMessage) {
       break
     case 'l': {
       const name = nameOf(m.i)
+      playerLeft(m.i)
       remotes.delete(m.i)
       hideBubble(m.i)
       set((s) => {
@@ -219,7 +247,14 @@ function handle(m: ServerMessage) {
     case 's':
       remotes.get(m.i)?.push(m)
       break
+    case 'e': {
+      noteServerTime(m.at, false, arrival)
+      const { t: _t, i, ...ev } = m
+      applyEvent(i, ev)
+      break
+    }
     case 'c': {
+      noteServerTime(m.at, false, arrival)
       const s = useNet.getState()
       const name = nameOf(m.i)
       if (s.muted[name]) break
@@ -323,6 +358,27 @@ export function sendState(t: number, x: number, y: number, z: number, r: number,
 export function sendChat(text: string) {
   if (useNet.getState().status !== 'online') return false
   send({ t: 'c', m: text })
+  return true
+}
+
+/** Rate limits per kind: the server's token buckets, applied here too so that nothing is sent in vain. */
+const buckets = new Map<EventKind, [tokens: number, at: number]>()
+
+/**
+ * Shares one of the visitor's actions with the room. `e` is the event id (stored with the visitor's own
+ * item, so the room's copy is recognised after a reconnect or reload). Returns false when it was not sent:
+ * solo, offline, an old server, or over the rate limit (the action then stays local).
+ */
+export function sendEvent<K extends EventKind>(k: K, d: EventData[K], e = newEventId()): boolean {
+  if (useNet.getState().status !== 'online' || serverVersion < 2) return false
+  const rule = EVENT_RULES[k]
+  const now = Date.now()
+  const [tok, at] = buckets.get(k) ?? [rule.burst, now]
+  const tokens = Math.min(rule.burst, tok + (now - at) / rule.every)
+  if (tokens < 1) return false
+  buckets.set(k, [tokens - 1, now])
+  markOwn(e)
+  send({ t: 'e', k, e, d } as ClientMessage)
   return true
 }
 

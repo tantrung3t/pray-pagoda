@@ -5,13 +5,15 @@ import { Column, Lantern } from './Architecture'
 import { Roof } from './Roof'
 import { M } from './materials'
 import { useStore } from '../store'
-import { ringBell } from '../lib/audio'
+import { useShared, remoteBell } from '../net/shared'
+import { listenerPos, ringBell } from '../lib/audio'
 import { duckMusic } from '../lib/music'
 import { runAction } from '../lib/activities'
 
 /** Bell tower: click the bell or the striker to ring it. */
 export function BellTower({ position }: { position: [number, number, number] }) {
   const bellNonce = useStore((s) => s.bellNonce)
+  const remoteNonce = useShared((s) => s.bellNonce)
   const bell = useRef<THREE.Group>(null)
   const striker = useRef<THREE.Group>(null)
   const anim = useRef({ t: 99, swing: 0, vel: 0 })
@@ -44,6 +46,21 @@ export function BellTower({ position }: { position: [number, number, number] }) 
     }, 350)
     return () => clearTimeout(id)
   }, [bellNonce])
+
+  // another visitor struck the bell: the same swing, the sound comes from the tower (distance attenuated)
+  useEffect(() => {
+    if (remoteNonce === 0) return
+    anim.current.t = 0
+    const id = window.setTimeout(() => {
+      const [x, y, z] = position
+      remoteBell(1, { x, y: y + 3.6, z, ref: 10 })
+      anim.current.vel += 0.9
+      // lower the music only when the bell is close
+      const l = listenerPos()
+      if (l && Math.hypot(l.x - x, l.z - z) < 20) duckMusic(0.3, 6)
+    }, 350)
+    return () => clearTimeout(id)
+  }, [remoteNonce])
 
   useFrame((_, dt) => {
     const a = anim.current

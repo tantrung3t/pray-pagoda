@@ -5,6 +5,7 @@ import { zoneById, type ActionId, type ZoneId } from './zones'
 import { npcPositions, npcTalk, type NpcId } from './npcs'
 import { knockMo, ringBell } from './audio'
 import { duckMusic } from './music'
+import { sendEvent } from '../net/connection'
 
 /** Walk to the zone's standing spot (if any), then run `then`. */
 function goToSpot(zone: ZoneId, then: () => void) {
@@ -20,6 +21,7 @@ function goToSpot(zone: ZoneId, then: () => void) {
 /** Three prostrations before the Buddha, with bell and wooden fish. */
 function bowThreeTimes() {
   doAction('bow', 9)
+  sendEvent('bow', {})
   ringBell(0.5)
   duckMusic(0.3, 9)
   for (let i = 0; i < 3; i++) setTimeout(() => knockMo(true), 1500 + i * 3000)
@@ -41,6 +43,7 @@ export function runAction(zone: ZoneId, action: ActionId) {
       return goToSpot(zone, () => {
         doAction('ring', 1.6)
         st.ringBell()
+        sendEvent('bell', {})
       })
     case 'wish':
       return goToSpot(zone, () => st.setPanel('wish'))

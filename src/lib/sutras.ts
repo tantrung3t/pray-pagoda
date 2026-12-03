@@ -17,3 +17,13 @@ Yết đế, yết đế, ba la yết đế, ba la tăng yết đế, Bồ Đề
 Ma Ha Bát Nhã Ba La Mật Đa.
 `,
 }
+
+/** The sutra's lines, split into words (one wooden-fish knock per word). */
+export const HEART_SUTRA_LINES = HEART_SUTRA.text
+  .split('\n')
+  .map((l) => l.trim())
+  .filter(Boolean)
+  .map((l) => l.split(/\s+/))
+
+/** Every word in order, with its line and its index in the line (the first word of a line is accented). */
+export const HEART_SUTRA_WORDS = HEART_SUTRA_LINES.flatMap((words, li) => words.map((w, wi) => ({ w, li, wi })))

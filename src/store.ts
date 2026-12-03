@@ -4,14 +4,18 @@ import type { ZoneId } from './lib/zones'
 import type { TimeMode } from './lib/world'
 import { defaultQuality, type Quality } from './lib/quality'
 import type { Grade } from './lib/grade'
+import { BURN_MS, LANTERN_LIFE_MS, STICK_STAGGER_MS, WISH_SLOTS, type LanternColor } from './net/protocol'
 
-export const BURN_MS = 20 * 60 * 1000 // one incense stick burns for 20 minutes
+// one incense stick burns for 20 minutes; a flower lantern drifts out of sight in ~4 minutes
+export { BURN_MS, LANTERN_LIFE_MS, WISH_SLOTS, type LanternColor }
 export const MAX_STICKS = 45
 
 export interface IncenseStick {
   id: string
   litAt: number
   slot: number
+  /** id of the shared event (multiplayer), so the room's copy is recognised as this visitor's own */
+  eid?: string
 }
 
 export interface Offering {
@@ -22,17 +26,17 @@ export interface Offering {
   wish: string
 }
 
-export const LANTERN_LIFE_MS = 4 * 60 * 1000 // a flower lantern drifts out of sight in ~4 minutes
-export const WISH_SLOTS = 36
-
-export type LanternColor = 'pink' | 'yellow' | 'red' | 'white'
-
 export interface FlowerLantern {
   id: string
   at: number
   color: LanternColor
   wish: string
+  /** id of the shared event (multiplayer) */
+  eid?: string
 }
+
+/** Motion seed (0–1) of a flower lantern, from its id. */
+export const lanternSeed = (l: FlowerLantern) => (Number(l.id) % 1000) / 1000
 
 export interface Wish {
   id: string
@@ -42,6 +46,8 @@ export interface Wish {
   name: string
   /** where the ribbon was thrown from, relative to the tree */
   from?: [number, number, number]
+  /** id of the shared event (multiplayer) */
+  eid?: string
 }
 
 type Panel = null | 'incense' | 'sutra' | 'lantern' | 'wish'
@@ -80,11 +86,13 @@ interface State {
   setNearZone: (z: ZoneId | null) => void
   setSitting: (on: boolean) => void
   setPanel: (p: Panel) => void
-  lightIncense: (count: number, intention: string, wish: string) => void
+  /** `avoid`: burner slots taken by other visitors' sticks (used only when no other slot is free) */
+  lightIncense: (count: number, intention: string, wish: string, eid?: string, avoid?: Set<number>) => void
   pruneIncense: () => void
   ringBell: () => void
-  releaseLantern: (color: LanternColor, wish: string) => void
-  hangWish: (text: string, name: string, from?: [number, number, number]) => void
+  releaseLantern: (color: LanternColor, wish: string, eid?: string) => FlowerLantern
+  /** `avoid`: branch slots taken by other visitors' ribbons (used only when no other slot is free); returns the slot */
+  hangWish: (text: string, name: string, from?: [number, number, number], eid?: string, avoid?: Set<number>) => number
   showToast: (msg: string) => void
 }
 
@@ -123,13 +131,20 @@ export const useStore = create<State>()(
       setSitting: (sitting) => set({ sitting }),
       setPanel: (panel) => set({ panel }),
 
-      lightIncense: (count, intention, wish) => {
+      lightIncense: (count, intention, wish, eid, avoid) => {
         get().pruneIncense()
         const now = Date.now()
         const used = new Set(get().incense.map((s) => s.slot))
         const sticks: IncenseStick[] = []
-        for (let slot = 0; slot < MAX_STICKS && sticks.length < count; slot++) {
-          if (!used.has(slot)) sticks.push({ id: `${now}-${slot}`, litAt: now + sticks.length * 350, slot })
+        // free slots first, then those of other visitors' sticks (theirs move aside)
+        for (const pass of [true, false]) {
+          for (let slot = 0; slot < MAX_STICKS && sticks.length < count; slot++) {
+            if (used.has(slot) || (pass && avoid?.has(slot))) continue
+            used.add(slot)
+            const stick: IncenseStick = { id: `${now}-${slot}`, litAt: now + sticks.length * STICK_STAGGER_MS, slot }
+            if (eid) stick.eid = eid
+            sticks.push(stick)
+          }
         }
         const offering: Offering = { id: String(now), at: now, sticks: count, intention, wish }
         set((s) => ({
@@ -143,24 +158,32 @@ export const useStore = create<State>()(
         if (alive.length !== get().incense.length) set({ incense: alive })
       },
       ringBell: () => set((s) => ({ bellNonce: s.bellNonce + 1 })),
-      releaseLantern: (color, wish) => {
+      releaseLantern: (color, wish, eid) => {
         const now = Date.now()
+        const lantern: FlowerLantern = { id: String(now), at: now, color, wish }
+        if (eid) lantern.eid = eid
         set((s) => ({
-          lanterns: [...s.lanterns.filter((l) => now - l.at < LANTERN_LIFE_MS), { id: String(now), at: now, color, wish }].slice(-30),
+          lanterns: [...s.lanterns.filter((l) => now - l.at < LANTERN_LIFE_MS), lantern].slice(-30),
         }))
+        return lantern
       },
-      hangWish: (text, name, from) => {
+      hangWish: (text, name, from, eid, avoid) => {
         const now = Date.now()
+        let slot = -1
         set((s) => {
-          // take a free branch slot, or replace the oldest wish when the tree is full
+          // take a free branch slot (preferably one no other visitor uses), or replace the oldest wish when the tree is full
           const used = new Set(s.wishes.map((w) => w.slot))
-          let slot = -1
           const free = Array.from({ length: WISH_SLOTS }, (_, i) => i).filter((i) => !used.has(i))
-          if (free.length) slot = free[Math.floor(Math.random() * free.length)]
+          const best = free.filter((i) => !avoid?.has(i))
+          const pick = best.length ? best : free
+          if (pick.length) slot = pick[Math.floor(Math.random() * pick.length)]
           const kept = slot >= 0 ? s.wishes : s.wishes.slice(1)
           if (slot < 0) slot = s.wishes[0].slot
-          return { wishes: [...kept, { id: String(now), at: now, slot, text, name, from }] }
+          const wish: Wish = { id: String(now), at: now, slot, text, name, from }
+          if (eid) wish.eid = eid
+          return { wishes: [...kept, wish] }
         })
+        return slot
       },
       showToast: (toast) => {
         set({ toast })

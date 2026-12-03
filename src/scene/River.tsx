@@ -12,7 +12,8 @@ import { DOCK, RIVER, RIVER_FLOW, lanternPosition, riverZ } from '../lib/river'
 import { world } from '../lib/world'
 import { setWaterProximity } from '../lib/audio'
 import { FALLS } from './LotusPond'
-import { LANTERN_LIFE_MS, useStore, type FlowerLantern as Lantern, type LanternColor } from '../store'
+import { LANTERN_LIFE_MS, lanternSeed, useStore, type LanternColor } from '../store'
+import { useShared } from '../net/shared'
 
 const STEP = 2
 /** UV scale of the river strips: one texture unit spans 4 m. */
@@ -153,25 +154,28 @@ const glowTex = (() => {
   return new THREE.CanvasTexture(c)
 })()
 
-/** A lotus-shaped paper lantern with a candle, floating downstream. */
-function FlowerLanternMesh({ lantern }: { lantern: Lantern }) {
+/**
+ * A lotus-shaped paper lantern with a candle, floating downstream. Its path depends only on the release
+ * time `at` (local clock, ms) and `seed`, so another visitor's lantern drifts at the same place here.
+ * `text` is shown in a bubble when it is clicked (the visitor's own wish, or whose lantern it is).
+ */
+function FlowerLanternMesh({ at, color: colorKey, seed, text }: { at: number; color: LanternColor; seed: number; text: string }) {
   const group = useRef<THREE.Group>(null)
-  const seed = useMemo(() => (Number(lantern.id) % 1000) / 1000, [lantern.id])
   const [bubble, setBubble] = useState(false)
   const mats = useMemo(() => {
-    const color = LANTERN_COLORS[lantern.color]
+    const color = LANTERN_COLORS[colorKey]
     return {
       petal: new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.15, roughness: 0.6, side: THREE.DoubleSide, transparent: true }),
       glow: new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
       flame: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.4, 0.8), toneMapped: false, transparent: true }),
     }
-  }, [lantern.color])
+  }, [colorKey])
   const pos = useMemo(() => ({ x: 0, z: 0 }), [])
 
   useFrame(({ clock }) => {
     const g = group.current
     if (!g) return
-    const age = (Date.now() - lantern.at) / 1000
+    const age = (Date.now() - at) / 1000
     lanternPosition(age, seed, pos)
     const t = clock.elapsedTime
     g.position.set(pos.x, RIVER.waterY + 0.02 + Math.sin(t * 1.3 + seed * 20) * 0.015, pos.z)
@@ -191,7 +195,7 @@ function FlowerLanternMesh({ lantern }: { lantern: Lantern }) {
       ref={group}
       onClick={(e) => {
         e.stopPropagation()
-        if (lantern.wish) setBubble((b) => !b)
+        if (text) setBubble((b) => !b)
       }}
     >
       {/* leaf base */}
@@ -222,13 +226,15 @@ function FlowerLanternMesh({ lantern }: { lantern: Lantern }) {
       <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} material={mats.glow}>
         <planeGeometry args={[2.6, 2.6]} />
       </mesh>
-      <SpeechBubble text={bubble ? lantern.wish : null} position={[0, 0.7, 0]} onClose={() => setBubble(false)} />
+      <SpeechBubble text={bubble ? text : null} position={[0, 0.7, 0]} onClose={() => setBubble(false)} />
     </group>
   )
 }
 
+/** The visitor's own lanterns and, online, the other visitors' (identical, without their wish). */
 function FlowerLanterns() {
   const lanterns = useStore((s) => s.lanterns)
+  const remote = useShared((s) => s.lanterns)
   const [, force] = useState(0)
   // re-render occasionally so finished lanterns are unmounted
   useEffect(() => {
@@ -241,7 +247,12 @@ function FlowerLanterns() {
       {lanterns
         .filter((l) => now - l.at < LANTERN_LIFE_MS)
         .map((l) => (
-          <FlowerLanternMesh key={l.id} lantern={l} />
+          <FlowerLanternMesh key={l.id} at={l.at} color={l.color} seed={lanternSeed(l)} text={l.wish} />
+        ))}
+      {remote
+        .filter((l) => now - l.at < LANTERN_LIFE_MS)
+        .map((l) => (
+          <FlowerLanternMesh key={`r${l.e}`} at={l.at} color={l.color} seed={l.seed} text={l.name ? `Hoa đăng của ${l.name}` : ''} />
         ))}
     </>
   )

@@ -24,14 +24,79 @@ export function audioGraph() {
   return { ctx: ctx!, master: master! }
 }
 
+/** Where a sound comes from (world metres); sounds without one play at the listener (own actions). */
+export interface SoundAt {
+  x: number
+  y: number
+  z: number
+  /** distance (m) up to which the sound plays at full level; it gets quieter beyond (inverse law) */
+  ref?: number
+}
+
+/**
+ * The output of one sound: a gain to the master bus, through a panner placed at `at` when the sound
+ * comes from somewhere in the world (other visitors' actions: direction and distance attenuation).
+ */
+function soundOut(c: AudioContext, gain: number, at?: SoundAt) {
+  const out = c.createGain()
+  out.gain.value = gain
+  if (!at) {
+    out.connect(master!)
+    return out
+  }
+  const p = c.createPanner()
+  p.panningModel = 'equalpower'
+  p.distanceModel = 'inverse'
+  p.refDistance = at.ref ?? 5
+  p.rolloffFactor = 1.3
+  p.maxDistance = 300
+  if (p.positionX) {
+    p.positionX.value = at.x
+    p.positionY.value = at.y
+    p.positionZ.value = at.z
+  } else p.setPosition(at.x, at.y, at.z)
+  out.connect(p).connect(master!)
+  return out
+}
+
+/** Moves the listener (the camera) for positional sounds; does nothing before audio has started. */
+const listener = { x: 0, y: 0, z: 0, set: false }
+
+/** Last listener position given to setListener(), or null. */
+export const listenerPos = () => (listener.set ? listener : null)
+
+export function setListener(x: number, y: number, z: number, fx: number, fy: number, fz: number) {
+  Object.assign(listener, { x, y, z, set: true })
+  if (!ctx) return
+  const l = ctx.listener
+  if (l.positionX) {
+    l.positionX.value = x
+    l.positionY.value = y
+    l.positionZ.value = z
+    l.forwardX.value = fx
+    l.forwardY.value = fy
+    l.forwardZ.value = fz
+    l.upX.value = 0
+    l.upY.value = 1
+    l.upZ.value = 0
+  } else {
+    l.setPosition(x, y, z)
+    l.setOrientation(fx, fy, fz, 0, 1, 0)
+  }
+}
+
+/** Hook for automated checks: called with the name of every sound played at a position. */
+export const soundLog: { hook: ((name: string, at: SoundAt) => void) | null } = { hook: null }
+
 export function setMuted(muted: boolean) {
   ac()
   master!.gain.setTargetAtTime(muted ? 0 : 0.9, ctx!.currentTime, 0.15)
 }
 
 /** Temple bell: a sum of inharmonic partials with slow decay. */
-export function ringBell(strength = 1) {
+export function ringBell(strength = 1, at?: SoundAt) {
   const c = ac()
+  if (at) soundLog.hook?.('bell', at)
   const t = c.currentTime
   const base = 98
   const partials: [number, number, number][] = [
@@ -47,9 +112,7 @@ export function ringBell(strength = 1) {
     [4.1, 0.1, 2],
     [5.4, 0.06, 1.4],
   ]
-  const out = c.createGain()
-  out.gain.value = 0.22 * strength
-  out.connect(master!)
+  const out = soundOut(c, 0.22 * strength, at)
   for (const [ratio, amp, decay] of partials) {
     const o = c.createOscillator()
     o.type = 'sine'
@@ -67,12 +130,11 @@ export function ringBell(strength = 1) {
 }
 
 /** Wooden fish (temple woodblock) knock. */
-export function knockMo(accent = false) {
+export function knockMo(accent = false, at?: SoundAt) {
   const c = ac()
+  if (at) soundLog.hook?.('mo', at)
   const t = c.currentTime
-  const out = c.createGain()
-  out.gain.value = accent ? 0.5 : 0.36
-  out.connect(master!)
+  const out = soundOut(c, accent ? 0.5 : 0.36, at)
   const o = c.createOscillator()
   o.type = 'sine'
   o.frequency.setValueAtTime(accent ? 620 : 680, t)
@@ -258,12 +320,11 @@ export function setWaterProximity(p: number) {
 }
 
 /** Small, bright chime (wind-bell like) for releasing a lantern or hanging a wish. */
-export function softChime() {
+export function softChime(at?: SoundAt) {
   const c = ac()
+  if (at) soundLog.hook?.('chime', at)
   const t = c.currentTime
-  const out = c.createGain()
-  out.gain.value = 0.12
-  out.connect(master!)
+  const out = soundOut(c, 0.12, at)
   ;[0, 0.12, 0.26].forEach((delay, i) => {
     const base = [1318.5, 1760, 1568][i]
     for (const [ratio, amp, decay] of [

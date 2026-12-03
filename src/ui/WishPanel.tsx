@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { doAction, player } from '../lib/player'
 import { WISH_TREE } from '../lib/layout'
+import { newEventId } from '../net/protocol'
+import { sendEvent } from '../net/connection'
+import { remoteRibbonSlots } from '../net/shared'
 
 export function WishPanel() {
   const close = () => useStore.getState().setPanel(null)
@@ -18,7 +21,10 @@ export function WishPanel() {
     // release the ribbon from the visitor's raised hand
     setTimeout(() => {
       const from: [number, number, number] = [player.pos.x - WISH_TREE.x, player.pos.y + 1.9, player.pos.z - WISH_TREE.z]
-      hang(trimmed, name.trim(), from)
+      // shared with the room: the ribbon (branch slot, where it was thrown from), never the text or signature
+      const eid = newEventId()
+      const slot = hang(trimmed, name.trim(), from, eid, remoteRibbonSlots())
+      sendEvent('wish', { s: slot, f: from }, eid)
     }, 450)
     toast('Lời nguyện của bạn đã được treo lên cây. Bấm vào dải vải để đọc lại.')
   }

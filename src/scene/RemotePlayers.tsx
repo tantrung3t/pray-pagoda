@@ -12,6 +12,7 @@ import { robeColor, robeMaterial } from './robes'
 import { useNet, hideBubble } from '../net/store'
 import { remotes } from '../net/remotes'
 import { sendState } from '../net/connection'
+import { setListener } from '../lib/audio'
 import { now, player } from '../lib/player'
 import type { Anim } from '../net/protocol'
 
@@ -20,6 +21,7 @@ const BUBBLE_Y = 2.5
 /** name tags are hidden beyond this distance (m) */
 const TAG_RANGE = 40
 const camPos = new THREE.Vector3()
+const camDir = new THREE.Vector3()
 
 /** Incense sticks held while praying (shared geometry and materials). */
 const STICK_GEO = new THREE.CylinderGeometry(0.006, 0.006, 0.36, 4)
@@ -127,11 +129,17 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
   )
 })
 
-/** Sends the local player's state (only changes, ~8 Hz while moving) and shows its chat bubble. */
+/**
+ * Sends the local player's state (only changes, ~8 Hz while moving) and shows its chat bubble. Also
+ * places the audio listener at the camera, for the other visitors' positional sounds.
+ */
 function LocalPlayerNet() {
   const myId = useNet((s) => s.myId)
   const g = useRef<THREE.Group>(null)
-  useFrame(() => {
+  useFrame(({ camera }) => {
+    camera.getWorldPosition(camPos)
+    camera.getWorldDirection(camDir)
+    setListener(camPos.x, camPos.y, camPos.z, camDir.x, camDir.y, camDir.z)
     const p = player.pos
     g.current?.position.set(p.x, p.y, p.z)
     const a: Anim = player.action !== 'none' ? player.action : player.moving ? 'walk' : 'idle'

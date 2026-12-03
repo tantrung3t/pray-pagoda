@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { useStore, type LanternColor } from '../store'
+import { lanternSeed, useStore, type LanternColor } from '../store'
+import { LANTERN_COLORS, newEventId } from '../net/protocol'
+import { sendEvent } from '../net/connection'
 import { softChime } from '../lib/audio'
 import { doAction } from '../lib/player'
 
@@ -22,7 +24,10 @@ export function LanternPanel() {
     // kneel down at the edge of the landing and set the lantern on the water
     doAction('crouch', 2.2)
     setTimeout(() => {
-      release(color, wish.trim())
+      // shared with the room: colour and motion seed only, never the wish
+      const eid = newEventId()
+      const lantern = release(color, wish.trim(), eid)
+      sendEvent('lantern', { c: LANTERN_COLORS.indexOf(color), s: lanternSeed(lantern) }, eid)
       softChime()
     }, 1000)
     toast('Hoa đăng của bạn sẽ trôi theo dòng sông. Bấm vào hoa đăng để xem lại lời nguyện.')

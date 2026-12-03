@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { knockMo, ringBell } from '../lib/audio'
 import { setMusicDucked } from '../lib/music'
-import { HEART_SUTRA } from '../lib/sutras'
+import { HEART_SUTRA, HEART_SUTRA_LINES, HEART_SUTRA_WORDS } from '../lib/sutras'
 import { clearAction } from '../lib/player'
+import { sendEvent } from '../net/connection'
 
 export function SutraPanel() {
   const close = () => {
     useStore.getState().setPanel(null)
     clearAction()
   }
-  const lines = useMemo(() => HEART_SUTRA.text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(/\s+/)), [])
-  const flat = useMemo(() => lines.flatMap((words, li) => words.map((w, wi) => ({ w, li, wi }))), [lines])
+  const lines = HEART_SUTRA_LINES
+  const flat = HEART_SUTRA_WORDS
   const [idx, setIdx] = useState(-1)
   const [playing, setPlaying] = useState(false)
   const [bpm, setBpm] = useState(100)
@@ -21,6 +22,30 @@ export function SutraPanel() {
     setMusicDucked(playing)
     return () => setMusicDucked(false)
   }, [playing])
+
+  // share the chanting with the room: the others hear the wooden fish at this tempo (a tempo change
+  // is sent once the slider rests)
+  const idxRef = useRef(idx)
+  idxRef.current = idx
+  const shared = useRef(false)
+  useEffect(() => {
+    if (!playing) {
+      if (shared.current) sendEvent('chant', { on: false, bpm, w: -1 })
+      shared.current = false
+      return
+    }
+    const id = setTimeout(() => {
+      shared.current = true
+      sendEvent('chant', { on: true, bpm, w: idxRef.current })
+    }, shared.current ? 400 : 0)
+    return () => clearTimeout(id)
+  }, [playing, bpm])
+  useEffect(
+    () => () => {
+      if (shared.current) sendEvent('chant', { on: false, bpm: 100, w: -1 })
+    },
+    [],
+  )
 
   useEffect(() => {
     if (!playing) return

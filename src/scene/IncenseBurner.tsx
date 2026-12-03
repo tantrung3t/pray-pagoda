@@ -1,10 +1,11 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { M } from './materials'
 import { Smoke } from './Smoke'
 import { BURN_MS, useStore, type IncenseStick } from '../store'
 import { runAction } from '../lib/activities'
+import { remoteSticks, useShared } from '../net/shared'
 
 const ASH_Y = 1.36
 const STICK_LEN = 0.62
@@ -85,7 +86,20 @@ function OldStubs() {
 }
 
 export function IncenseBurner({ position }: { position: [number, number, number] }) {
-  const incense = useStore((s) => s.incense)
+  const own = useStore((s) => s.incense)
+  const remote = useShared((s) => s.incense)
+  // re-render now and then so that burnt-down sticks of other visitors are unmounted
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!remote.length) return
+    const id = setInterval(() => setTick((n) => n + 1), 30_000)
+    return () => clearInterval(id)
+  }, [remote.length])
+  // other visitors' sticks (identical, burning for the same time) in the slots the visitor's own leave free
+  const incense = useMemo(() => {
+    const now = Date.now()
+    return [...own, ...remoteSticks(own, remote).filter((s) => now - s.litAt < BURN_MS)]
+  }, [own, remote, tick])
   const urnProfile = useMemo(() => {
     const pts = [
       [0.0, 0],

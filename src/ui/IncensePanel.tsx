@@ -3,6 +3,9 @@ import { useStore } from '../store'
 import { strikeMatch, knockMo } from '../lib/audio'
 import { lunarLabel, solarToLunar } from '../lib/lunar'
 import { doAction } from '../lib/player'
+import { newEventId } from '../net/protocol'
+import { sendEvent } from '../net/connection'
+import { remoteStickSlots } from '../net/shared'
 
 const INTENTIONS = [
   { key: 'an', label: 'Cầu an', text: 'cầu cho gia đình được bình an, mạnh khỏe, mọi sự hanh thông' },
@@ -27,7 +30,10 @@ export function IncensePanel() {
     strikeMatch()
     doAction('pray', 5.5)
     setTimeout(() => {
-      light(count, it.label, wish.trim())
+      // shared with the room: the number of sticks only, never the intention or wish
+      const eid = newEventId()
+      light(count, it.label, wish.trim(), eid, remoteStickSlots())
+      sendEvent('incense', { c: count }, eid)
       knockMo(true)
     }, 3200)
     toast(`Bạn đã thắp ${count} nén nhang – ${it.label.toLowerCase()}. Nhang sẽ cháy trong khoảng 20 phút.`)

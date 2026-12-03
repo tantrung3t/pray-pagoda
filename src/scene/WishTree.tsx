@@ -5,9 +5,10 @@ import { M } from './materials'
 import { Plaque } from './Architecture'
 import { RealTree } from './Vegetation'
 import { SpeechBubble } from './SpeechBubble'
-import { WISH_SLOTS, useStore, type Wish } from '../store'
+import { WISH_SLOTS, useStore } from '../store'
 import { softChime } from '../lib/audio'
 import { WISH_TREE, WISH_FRONT } from '../lib/layout'
+import { ribbonPlaces, useShared } from '../net/shared'
 
 const FRONT = WISH_FRONT
 
@@ -32,6 +33,28 @@ function hangPoint(branch: number, along: number) {
 }
 
 const slotPoint = (slot: number) => hangPoint(Math.floor(slot / PER_BRANCH), (slot % PER_BRANCH) / (PER_BRANCH - 1))
+
+/**
+ * Where a ribbon hangs: slots 0…WISH_SLOTS-1, then extra places between them, a little lower, used by
+ * other visitors' ribbons once the slots are taken (see ribbonPlaces in src/net/shared.ts).
+ */
+function placePoint(place: number) {
+  if (place < WISH_SLOTS) return slotPoint(place)
+  const n = place - WISH_SLOTS
+  return hangPoint(n % BRANCHES, Math.max(0, (Math.floor(n / BRANCHES) + 0.5) / (PER_BRANCH - 1) - 0.06)).add(new THREE.Vector3(0, -0.15, 0))
+}
+
+/** A ribbon tied by a visitor: the visitor's own (with the wish written on it) or another visitor's (plain). */
+interface TiedRibbon {
+  at: number
+  from?: [number, number, number]
+  /** the wish written on the cloth (own ribbons only) */
+  text?: string
+  /** shown in a bubble when clicked */
+  bubble: string
+  /** another visitor's ribbon: no writing, no tassel, the chime comes from the tree */
+  remote?: boolean
+}
 
 /** Two plane halves sharing one texture: the top half pivots at the knot, the bottom at the middle. */
 const halfGeoms = (() => {
@@ -79,18 +102,18 @@ function wishTexture(text: string) {
   return t
 }
 
-function Ribbon({ point, seed, wish }: { point: THREE.Vector3; seed: number; wish?: Wish }) {
+function Ribbon({ point, seed, wish }: { point: THREE.Vector3; seed: number; wish?: TiedRibbon }) {
   const group = useRef<THREE.Group>(null)
   const top = useRef<THREE.Group>(null)
   const bottom = useRef<THREE.Group>(null)
   const [bubble, setBubble] = useState(false)
   const material = useMemo(
-    () => (wish ? new THREE.MeshStandardMaterial({ map: wishTexture(wish.text), roughness: 0.8, side: THREE.DoubleSide }) : plainCloth),
-    [wish],
+    () => (wish?.text ? new THREE.MeshStandardMaterial({ map: wishTexture(wish.text), roughness: 0.8, side: THREE.DoubleSide }) : plainCloth),
+    [wish?.text],
   )
   // the flight starts in front of the tree, at chest height of a visitor
-  const start = useMemo(() => (wish?.from ? new THREE.Vector3(...wish.from) : FRONT.clone().multiplyScalar(3.4).setY(1.4)), [wish])
-  const apex = useMemo(() => point.clone().lerp(start, 0.4).setY(point.y + 1.3), [point, start])
+  const start = useMemo(() => (wish?.from ? new THREE.Vector3(...wish.from) : FRONT.clone().multiplyScalar(3.4).setY(1.4)), [wish?.from])
+  const apex = useMemo(() => point.clone().lerp(start, 0.4).setY(point.y + 1.3), [point.x, point.y, point.z, start])
   const chimed = useRef(!wish || Date.now() - wish.at > FLIGHT * 1000)
   const tmp = useMemo(() => new THREE.Vector3(), [])
 
@@ -115,7 +138,8 @@ function Ribbon({ point, seed, wish }: { point: THREE.Vector3; seed: number; wis
     }
     if (!chimed.current) {
       chimed.current = true
-      softChime()
+      if (wish?.remote) softChime({ x: WISH_TREE.x + point.x, y: point.y, z: WISH_TREE.z + point.z, ref: 4 })
+      else softChime()
     }
     g.position.copy(point)
     // face the visitors so the writing can be read
@@ -148,7 +172,7 @@ function Ribbon({ point, seed, wish }: { point: THREE.Vector3; seed: number; wis
         <mesh geometry={halfGeoms.top} material={material} castShadow />
         <group ref={bottom} position={[0, -RIBBON_H / 2, 0]}>
           <mesh geometry={halfGeoms.bottom} material={material} castShadow />
-          {wish && (
+          {wish && !wish.remote && (
             // gold tassel marks the visitor's own ribbons
             <mesh position={[0, -RIBBON_H / 2 - 0.05, 0]} material={M.gold}>
               <coneGeometry args={[0.025, 0.1, 6]} />
@@ -158,7 +182,7 @@ function Ribbon({ point, seed, wish }: { point: THREE.Vector3; seed: number; wis
       </group>
       {wish && (
         <SpeechBubble
-          text={bubble ? (wish.name ? `${wish.text}\n— ${wish.name}` : wish.text) : null}
+          text={bubble ? wish.bubble : null}
           position={[0, 0.25, 0]}
           onClose={() => setBubble(false)}
         />
@@ -169,6 +193,20 @@ function Ribbon({ point, seed, wish }: { point: THREE.Vector3; seed: number; wis
 
 export function WishTree() {
   const wishes = useStore((s) => s.wishes)
+  const ribbons = useShared((s) => s.ribbons)
+  // other visitors' ribbons fill the places the visitor's own leave free
+  const remote = useMemo(() => {
+    const places = ribbonPlaces(
+      wishes.map((w) => w.slot),
+      ribbons,
+    )
+    return ribbons.flatMap((r) => {
+      const place = places.get(r.e)
+      if (place === undefined) return []
+      const ribbon: TiedRibbon = { at: r.at, from: r.from, bubble: r.name ? `Lời nguyện của ${r.name}` : 'Lời nguyện', remote: true }
+      return [{ key: `r${r.e}`, point: placePoint(place), seed: (r.at % 997) / 97, ribbon }]
+    })
+  }, [wishes, ribbons])
   const [, force] = useState(0)
   // decorative ribbons left by earlier visitors, placed between the wish slots
   const decor = useMemo(
@@ -203,7 +241,15 @@ export function WishTree() {
         <Ribbon key={`d${i}`} point={d.point} seed={d.seed} />
       ))}
       {wishes.map((w) => (
-        <Ribbon key={w.id} point={slotPoint(w.slot)} seed={(Number(w.id) % 997) / 97} wish={w} />
+        <Ribbon
+          key={w.id}
+          point={slotPoint(w.slot)}
+          seed={(Number(w.id) % 997) / 97}
+          wish={{ at: w.at, from: w.from, text: w.text, bubble: w.name ? `${w.text}\n— ${w.name}` : w.text }}
+        />
+      ))}
+      {remote.map((r) => (
+        <Ribbon key={r.key} point={r.point} seed={r.seed} wish={r.ribbon} />
       ))}
       {/* sign */}
       <group position={FRONT.clone().multiplyScalar(1.7)} rotation={[0, FACE_YAW, 0]}>
