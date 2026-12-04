@@ -23,7 +23,7 @@ export function CreditsPanel({ onClose }: { onClose: () => void }) {
         <p className="credits-intro">Ngôi chùa được dựng với sự giúp đỡ của những tác phẩm sau. Xin chân thành cảm ơn các tác giả.</p>
         <ul className="credits-list">
           <li>
-            <strong>Nhân vật sư trụ trì</strong>
+            <strong>Đầu và khuôn mặt sư trụ trì</strong>
             <span>
               "Monk" (<A href="https://skfb.ly/6Uty8">https://skfb.ly/6Uty8</A>) by creator424 is licensed under Creative Commons Attribution (
               <A href={CC_BY_4}>{CC_BY_4}</A>).

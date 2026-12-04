@@ -17,40 +17,53 @@ The animation clips are in `public/characters/` (Mixamo, FBX Binary, Without Ski
 | sit    | `sitting.fbx`  | single pose | cross-legged on the ground, held |
 | crouch | `kneeling.fbx` | 2.75 s | once, kneels down and holds the pose; fitted to the 2.2 s action |
 | toss   | `throwing.fbx` | 2.2 s  | once; fitted to the 1.3 s action (hand highest at about 0.45 s, when the ribbon is released) |
-| talk   | `talking.fbx`  | 3.9 s  | loops (not used by the player yet) |
+| talk   | `talking.fbx`  | 3.9 s  | loops (the abbot while he talks; not used by the player yet) |
 
 Models:
 
-- **Abbot** (`abbot.glb`, used by the abbot NPC): "Monk" by creator424 (Sketchfab, CC BY 4.0, see the
-  credits), a T-pose model with a grey robe with wide sleeves, a red kasaya over the left shoulder,
-  trousers, straw sandals and a bust/hands/feet body. It was rigged in Blender (headless, scripts outside
-  the repository) on the 65-bone skeleton of a body the user rigged on Mixamo (`mixamorig*` names):
-  - the Mixamo body was scaled to the monk's height and posed onto it (articulated ICP: head and neck on
-    the bust, hands by rigid ICP plus two-bone IK of the arms, which the model holds 30 degrees forward,
-    ankles over the feet, fingers);
-  - weights for the robe, kasaya, trousers, sandals, body and eyes from the nearest point of the posed
-    Mixamo body (barycentric), smoothed, then: wide sleeves from the arm chain only (shoulder, arm,
-    forearm, a little hand) by the position along the arm axis; the robe below the hips blends from the
-    thigh weights towards 60 % hips and 40 % thighs/shins at the hem; the kasaya on hips/spine/left
-    shoulder, its free end over the left arm following that arm where it lies close to it; where the robe
-    lies under the kasaya it takes the kasaya's weights so the layers do not cross; sandals on feet and
-    toes, eyes on the head; at most 4 influences;
-  - a cloth simulation lowers the arms from the modelled pose to the idle clip's arm pose so the sleeves and
-    the kasaya hang down; the robe and kasaya are weighted again in that pose and inverse-skinned to the
-    T-pose, so the idle, walking and bowing poses (arms down) look natural. Raising the forearms
-    (praying, talking gestures) still lifts the sleeves stiffly, so the abbot has no `pray` or `talk`
-    clip: while he talks he stands (idle) with a small bow and slow nods, added procedurally on the spine
-    and head bones (`CharacterState.bend` / `nod`, `greetingPose` in src/scene/npc/Npcs.tsx);
-  - a light cleanup without a new simulation: in the simulated pose the kasaya's left end (which hung
-    like a wide cape) is pulled in towards the body, sideways and front to back, and then follows the
-    robe underneath; the crumpled sleeve tops and left shoulder are smoothed (Taubin); kasaya vertices
-    that ended up inside the robe are pushed back out; then the robe and kasaya are bound again;
-  - the bust faces under the robe and the trousers above the robe's hem are removed (they poked through);
-    the transparent eye shell is dropped;
-  - original 1024 px textures as WebP (base colour, normal map), matte cloth (roughness 0.8, metalness 0,
-    double-sided), glTF-Transform: sandals simplified, quantization, meshopt. 29k triangles, 0.84 MB.
-  It walks with `walking.fbx` (`walkSpeed` 1.45 m/s measured on this model; the abbot's 0.5 m/s plays it
-  at about 0.34x).
+- **Abbot** (`abbot.glb`, used by the abbot NPC): the user's rigged Mixamo body (the same body and 65
+  `mixamorig*` bones as `visitor_male`) dressed in Blender (headless, scripts outside the repository) in a
+  monk's robe and kasaya made for this body, with the shaved head and face of "Monk" by creator424
+  (Sketchfab, CC BY 4.0, see the credits). It is built the same way as the male visitor:
+  - **head**: the head and neck of the earlier abbot (the "Monk" bust, already skinned to this skeleton,
+    which is the same skeleton translated) moved onto the body by the neck and head bones (similarity fit
+    of the bone heads), cut at 1.40 m inside the robe's neckline; the lower neck (below 1.47 m) is laid onto
+    the body's neck so the neckline fits it; weights from the nearest point of the body; its eyes kept;
+    original base colour and normal map (1024 px). The body's own head, eyes and torso are removed: only
+    the hands and wrists remain (hidden 10 cm inside the sleeves) and the upper chest under the robe's V
+    neckline, in a flat skin tone sampled from the face; the face texture is warmed a little (it read pale
+    grey in the game's light);
+  - **long robe** (grey-brown, *áo tràng* / *nhật bình* style): the body's torso and arm faces duplicated
+    and pushed out along smoothed normals (2.4–3.2 cm on the torso, 2.1 cm at the shoulder widening to
+    5.3 cm at the wrist), Taubin-smoothed while kept outside the body, then one Catmull-Clark step (weights
+    interpolated). Its vertices keep the body's own skin weights, so the long sleeves follow the arms
+    exactly when the forearms rise (praying, talking gestures). Crossed collar band, neckline on a smooth
+    curve around the neck, planar cuffs at the wrists. The skirt is lofted like the visitor's (convex
+    support of each slice plus ease, never narrowing downwards, a fuller A-line, soft folds) down to the
+    ankles (0.115 m) with side slits from 0.56 m; weights blend from the nearest body weights at the waist
+    into hips + per-leg weights (`UpLeg`, and up to 85 % `Leg` towards the hem), evaluated on the robe
+    skirt's surface so both skirts get the same weights at the same azimuth and height;
+  - **kasaya** (saffron-brown with the patchwork of panels, a darker border): a second shell over the
+    robe's torso, 0.85 cm further out along the same normals, with the same weights. Its region is the
+    positive side of a smooth signed distance: over the left shoulder onto the upper arm (to x = 0.30 m),
+    diagonally across the chest and the back down to under the right arm, so the right shoulder and arm
+    are in the robe only. The robe surface is cut exactly along that distance's level lines (clipping the
+    triangles), so the edges are clean curves; a 3.2 cm band along the edges is the border. Below the waist
+    a closed wrap skirt to mid-shin (0.36 m) lies 1.1 cm (towards the hem 1.9 cm) outside the robe skirt,
+    with the same weights, and a border along the hem. No free-hanging parts;
+  - hidden faces removed: the robe under the kasaya (except a 3 cm margin under its edges, where it lies
+    0.6–1 cm closer to the body) and the robe skirt above 0.43 m; cloth is double-sided;
+  - dark **trousers** (offset shell of the legs, up to 0.86 m) and closed dark **cloth shoes** (lofted
+    around the feet, light sole);
+  - textures procedural except the head's: a weave normal map on the robe, the kasaya's panels (three
+    columns per 36 cm tile, long and short panels staggered, darker seams with stitching) with a normal
+    map; WebP, quantization, meshopt (glTF-Transform). 28.7k triangles, 0.43 MB.
+  A layer check posing the model with the clips (robe vs kasaya, body/trousers/shoes vs robe and kasaya)
+  shows no crossing in idle, walking, bowing, praying and talking apart from cloth-on-cloth contact in the
+  left armpit, under the chin on deep nods and the forearms' sleeves against the chest while praying. The long robe does not suit the sitting, kneeling and
+  throwing clips (the thighs push through the kasaya), so the abbot has `idle`, `walk`, `pray`, `bow` and
+  `talk` only. He plays the talking clip while he talks to the visitor. It walks with `walking.fbx`
+  (`walkSpeed` 1.55 m/s, as on `visitor_male`; the abbot's 0.5 m/s plays it at about 0.32x).
 - **Visitor, male** (`visitor_male.glb`, the player character "Nam"): the user's rigged Mixamo body
   (naked, T-pose, 65 `mixamorig*` bones) dressed in Blender (headless, scripts outside the repository) in
   an *áo tràng*, the lay Buddhist's robe, made for this body rather than taken from another model:
@@ -132,7 +145,7 @@ Models:
   play the in-place clip and take the backward speed of the planted foot (toe) while it is on the ground.
   The current `walking.fbx` gives 1.55 m/s on `visitor_male` (0.91 x height) and 1.40 m/s on
   `visitor_female` (0.875 x height), set in the manifest; at the player's 2.3 m/s the clip then plays at
-  1.48x / 1.64x. The abbot uses 1.45 m/s.
+  1.48x / 1.64x. The abbot uses 1.55 m/s (the same body as `visitor_male`).
 - `.glb` files work too, and one `.glb` may hold several clips: write `"file.glb#clipName"`.
 
 How the clips are played:

@@ -2,14 +2,13 @@
   "abbot": {
     "model": "abbot.glb",
     "height": 1.7,
-    "walkSpeed": 1.45,
+    "walkSpeed": 1.55,
     "animations": {
       "idle": "idle.fbx",
       "walk": "walking.fbx",
+      "pray": "praying.fbx",
       "bow": "bowing.fbx",
-      "sit": "sitting.fbx",
-      "crouch": "kneeling.fbx",
-      "toss": "throwing.fbx"
+      "talk": "talking.fbx"
     }
   },
   "visitor_male": {

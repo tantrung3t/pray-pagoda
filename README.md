@@ -390,7 +390,7 @@ Characters can use rigged Mixamo models and animations: see [docs/CHARACTERS.md]
 
 The in-game list is in ⚙️ → **📜 Ghi công** (`src/ui/CreditsPanel.tsx`).
 
-- **Abbot character**: "Monk" (https://skfb.ly/6Uty8) by creator424 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+- **Abbot's head and face**: from "Monk" (https://skfb.ly/6Uty8) by creator424, licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/). The abbot's body, robe and kasaya were made for the project.
   Changes: rigged to a Mixamo skeleton, cloth posed with a simulation, hidden body faces removed, textures
   converted to WebP and the mesh simplified (see [docs/CHARACTERS.md](docs/CHARACTERS.md)).
 - **Skeleton, visitor characters and animations**: [Adobe Mixamo](https://www.mixamo.com/).
