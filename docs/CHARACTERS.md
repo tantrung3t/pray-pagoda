@@ -17,7 +17,7 @@ The animation clips are in `public/characters/` (Mixamo, FBX Binary, Without Ski
 | sit    | `sitting.fbx`  | single pose | cross-legged on the ground, held |
 | crouch | `kneeling.fbx` | 2.75 s | once, kneels down and holds the pose; fitted to the 2.2 s action |
 | toss   | `throwing.fbx` | 2.2 s  | once; fitted to the 1.3 s action (hand highest at about 0.45 s, when the ribbon is released) |
-| talk   | `talking.fbx`  | 3.9 s  | loops (the abbot while he talks; not used by the player yet) |
+| talk   | `talking.fbx`  | 3.9 s  | loops (not used by the player yet; the abbot's `talk` is idle with palms joined, see below) |
 
 Models:
 
@@ -39,30 +39,38 @@ Models:
     interpolated). Its vertices keep the body's own skin weights, so the long sleeves follow the arms
     exactly when the forearms rise (praying, talking gestures). Crossed collar band, neckline on a smooth
     curve around the neck, planar cuffs at the wrists. The skirt is lofted like the visitor's (convex
-    support of each slice plus ease, never narrowing downwards, a fuller A-line, soft folds) down to the
+    support of each slice plus ease, never narrowing downwards, a slight A-line, soft folds) down to the
     ankles (0.115 m) with side slits from 0.56 m; weights blend from the nearest body weights at the waist
     into hips + per-leg weights (`UpLeg`, and up to 85 % `Leg` towards the hem), evaluated on the robe
     skirt's surface so both skirts get the same weights at the same azimuth and height;
-  - **kasaya** (saffron-brown with the patchwork of panels, a darker border): a second shell over the
-    robe's torso, 0.85 cm further out along the same normals, with the same weights. Its region is the
-    positive side of a smooth signed distance: over the left shoulder onto the upper arm (to x = 0.30 m),
-    diagonally across the chest and the back down to under the right arm, so the right shoulder and arm
-    are in the robe only. The robe surface is cut exactly along that distance's level lines (clipping the
-    triangles), so the edges are clean curves; a 3.2 cm band along the edges is the border. Below the waist
-    a closed wrap skirt to mid-shin (0.36 m) lies 1.1 cm (towards the hem 1.9 cm) outside the robe skirt,
-    with the same weights, and a border along the hem. No free-hanging parts;
+  - **kasaya** (deep brownish red, #702c21 in the texture, with a fine patchwork of panels, 5 cm wide, 10 and 5 cm
+    long, staggered, with seams only slightly darker, and a slightly darker 3.2 cm border): a second shell
+    over the robe's upper part, 0.85 cm further out along the same normals, with the same weights. Its
+    region is the positive side of a smooth signed distance: wrapped round the body and thrown over the
+    left shoulder, it covers the whole left arm down to just above the wrist (x = 0.585 m), standing off
+    the sleeve more towards the hand (up to 2 cm, like draped cloth); its edge runs diagonally across the
+    chest and the back down to under the right arm, so the right shoulder and arm show only the robe. Over
+    the arm it keeps the robe's weights, i.e. the body's arm chain (shoulder, arm, forearm, a little hand),
+    so it moves with the arm without tearing. The robe surface is cut exactly along that distance's level
+    lines (clipping the triangles), so the edges are clean curves; a 3.2 cm band along the edges is the
+    border. Below the waist a closed wrap skirt to mid-shin (0.36 m), slim, 1.1 cm (towards the hem
+    1.6 cm) outside the robe skirt, with the same weights, and a border along the hem. No free-hanging
+    parts;
   - hidden faces removed: the robe under the kasaya (except a 3 cm margin under its edges, where it lies
     0.6–1 cm closer to the body) and the robe skirt above 0.43 m; cloth is double-sided;
   - dark **trousers** (offset shell of the legs, up to 0.86 m) and closed dark **cloth shoes** (lofted
     around the feet, light sole);
   - textures procedural except the head's: a weave normal map on the robe, the kasaya's panels (three
-    columns per 36 cm tile, long and short panels staggered, darker seams with stitching) with a normal
-    map; WebP, quantization, meshopt (glTF-Transform). 28.7k triangles, 0.43 MB.
+    columns per 15 cm tile, long and short panels staggered, faint seams and stitching) with a normal
+    map; WebP, quantization, meshopt (glTF-Transform). 28.7k triangles, 0.40 MB.
   A layer check posing the model with the clips (robe vs kasaya, body/trousers/shoes vs robe and kasaya)
   shows no crossing in idle, walking, bowing, praying and talking apart from cloth-on-cloth contact in the
-  left armpit, under the chin on deep nods and the forearms' sleeves against the chest while praying. The long robe does not suit the sitting, kneeling and
+  left armpit, at the rims of the sleeve ends, and the forearms' sleeves against the chest while praying.
+  The robe's neckline sits a little lower at the front so the chin clears it on nods. The long robe does not suit the sitting, kneeling and
   throwing clips (the thighs push through the kasaya), so the abbot has `idle`, `walk`, `pray`, `bow` and
-  `talk` only. He plays the talking clip while he talks to the visitor. It walks with `walking.fbx`
+  `talk` only. While he talks to the visitor he stands turned to him with his palms joined before the
+  chest: his `talk` clip is `idle.fbx+arms:praying.fbx@3.7`, the idle clip with the shoulders, arms and
+  hands held in the pose `praying.fbx` has 3.7 s in (standing, not kneeling; no gestures). It walks with `walking.fbx`
   (`walkSpeed` 1.55 m/s, as on `visitor_male`; the abbot's 0.5 m/s plays it at about 0.32x).
 - **Visitor, male** (`visitor_male.glb`, the player character "Nam"): the user's rigged Mixamo body
   (naked, T-pose, 65 `mixamorig*` bones) dressed in Blender (headless, scripts outside the repository) in
@@ -139,6 +147,8 @@ Models:
 - Copy the files into `public/characters/`.
 - Copy `public/characters/characters.example.json` to `public/characters/characters.json` and adjust
   the file names (keys: `visitor`, `abbot`). Any state may be left out: `ring` falls back to `bow`, then `pray`; others fall back to `idle`.
+- A state may hold its arms in another clip's pose: `"idle.fbx+arms:praying.fbx@3.7"` plays `idle.fbx` with
+  the shoulder, arm, forearm and hand bones (fingers included) fixed at `praying.fbx`'s pose 3.7 s in.
 - `height` is the character's height in metres; `rotateY` (radians) turns a model that does not face +z;
   `walkSpeed` (m/s, default 0.97 x height, i.e. 1.6 m/s at 1.65 m) is the ground speed the walk clip
   covers at normal playback, used to keep the steps in sync with the movement. Measure it on the model:

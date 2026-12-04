@@ -446,7 +446,7 @@ function Abbot() {
     g.rotation.y = s.yaw
     npcPositions.abbot.set(s.x, 0, s.z)
     dynamicObstacles.set('abbot', { x: s.x, z: s.z, r: 0.35 })
-    // talking: the talking clip (gestures with the forearms; the robe's sleeves follow the arms)
+    // talking: standing, palms joined before the chest, turned to the visitor (the manifest's `talk` clip)
     anim.current = talking
       ? { state: 'talk' }
       : bowing !== null

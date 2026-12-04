@@ -8,7 +8,7 @@
       "walk": "walking.fbx",
       "pray": "praying.fbx",
       "bow": "bowing.fbx",
-      "talk": "talking.fbx"
+      "talk": "idle.fbx+arms:praying.fbx@3.7"
     }
   },
   "visitor_male": {

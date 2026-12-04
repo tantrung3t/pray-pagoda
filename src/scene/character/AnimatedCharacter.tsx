@@ -24,7 +24,12 @@ export interface CharacterSpec {
   rotateY?: number
   /** ground speed (m/s) the walk clip covers at normal playback, used to match steps to movement (default 0.97 x height) */
   walkSpeed?: number
-  /** animation state -> clip file (relative to /characters/), or "file.glb#clipName" for a named clip */
+  /**
+   * animation state -> clip file (relative to /characters/), or "file.glb#clipName" for a named clip. A clip
+   * may hold its arms in another clip's pose: "idle.fbx+arms:praying.fbx@3.7" plays idle.fbx with the
+   * shoulders, arms and hands (fingers included) fixed in the pose praying.fbx has 3.7 s in, e.g. palms
+   * joined while standing.
+   */
   animations: Partial<Record<AnimState, string>>
 }
 
@@ -143,6 +148,22 @@ function retarget(clip: THREE.AnimationClip, src: THREE.Object3D, dst: THREE.Obj
   return new THREE.AnimationClip(clip.name, clip.duration, tracks)
 }
 
+/** Bones of the shoulders, arms and hands (fingers included), as track node names ("mixamorigLeftForeArm"). */
+const ARM_BONE = /(Left|Right)(Shoulder|Arm|ForeArm|Hand\w*)$/
+
+/** `base` with the arm bones' rotations replaced by constant tracks: `arms` sampled at time `at` (s). */
+function withArmsPose(base: THREE.AnimationClip, arms: THREE.AnimationClip, at: number) {
+  const isArm = (t: THREE.KeyframeTrack) => ARM_BONE.test(THREE.PropertyBinding.parseTrackName(t.name).nodeName)
+  const held = arms.tracks
+    .filter((t) => isArm(t) && t instanceof THREE.QuaternionKeyframeTrack)
+    .map((t) => {
+      const q = t.InterpolantFactoryMethodLinear(new Float32Array(4)).evaluate(Math.min(at, arms.duration))
+      return new THREE.QuaternionKeyframeTrack(t.name, [0], Array.from(q))
+    })
+  const heldNames = new Set(held.map((t) => t.name))
+  return new THREE.AnimationClip(base.name, base.duration, [...base.tracks.filter((t) => !heldNames.has(t.name)), ...held])
+}
+
 type Asset = { scene: THREE.Object3D; clips: Partial<Record<AnimState, THREE.AnimationClip>> }
 const assetCache = new Map<string, Promise<Asset | null>>()
 
@@ -161,14 +182,28 @@ function loadCharacter(spec: CharacterSpec, gl: THREE.WebGLRenderer) {
         return null
       }
       const clips: Partial<Record<AnimState, THREE.AnimationClip>> = {}
+      /** one clip reference ("file" or "file#name"), in place and retargeted to the model */
+      const clipOf = async (ref: string, state: string) => {
+        const [file, name] = ref.split('#')
+        const src = file === spec.model ? model : await loadFile(file, gl)
+        const clip = name ? src.clips.find((c) => c.name === name) : src.clips[0]
+        if (!clip) {
+          console.warn(`[characters] no clip ${name ?? '(first)'} in ${file}; "${state}" falls back`)
+          return null
+        }
+        return src === model ? inPlace(clip, src.scene) : retarget(inPlace(clip, src.scene), src.scene, model.scene)
+      }
       await Promise.all(
         Object.entries(spec.animations).map(async ([state, ref]) => {
-          const [file, name] = ref!.split('#')
+          const [baseRef, armsRef] = ref!.split('+arms:')
+          const file = baseRef.split('#')[0]
           try {
-            const src = file === spec.model ? model : await loadFile(file, gl)
-            const clip = name ? src.clips.find((c) => c.name === name) : src.clips[0]
-            if (clip) clips[state as AnimState] = src === model ? inPlace(clip, src.scene) : retarget(inPlace(clip, src.scene), src.scene, model.scene)
-            else console.warn(`[characters] no clip ${name ?? '(first)'} in ${file}; "${state}" falls back`)
+            const base = await clipOf(baseRef, state)
+            if (base && armsRef) {
+              const [aRef, at] = armsRef.split('@')
+              const arms = await clipOf(aRef, state)
+              if (arms) clips[state as AnimState] = withArmsPose(base, arms, Number(at) || 0)
+            } else if (base) clips[state as AnimState] = base
           } catch (err) {
             // a broken or missing clip only disables that state (it falls back to a related clip)
             console.warn(`[characters] could not load ${file} for "${state}"; it falls back`, err)
@@ -208,8 +243,8 @@ const LOOPING = new Set<AnimState>(['idle', 'walk', 'sit', 'talk', 'bow', 'sweep
 /**
  * Default for CharacterSpec.walkSpeed, per metre of height (about 1.6 m/s at 1.65 m), as for Mixamo's
  * "Walking". Clips that differ set `walkSpeed` in the manifest, measured from the planted foot: the
- * shared walking.fbx covers 1.55 m/s on the male visitor, 1.40 m/s on the female one and 1.45 m/s on
- * the abbot.
+ * shared walking.fbx covers 1.55 m/s on the male visitor, 1.40 m/s on the female one and 1.55 m/s on
+ * the abbot (the male visitor's body).
  */
 const WALK_CLIP_SPEED_PER_M = 0.97
 
