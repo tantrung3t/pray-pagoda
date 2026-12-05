@@ -40,5 +40,22 @@
       "toss": "throwing.fbx",
       "talk": "talking.fbx"
     }
+  },
+  "visitor_chibi": {
+    "model": "visitor_chibi.glb",
+    "height": 1.25,
+    "walkSpeed": 1.0,
+    "eye": 1.0,
+    "toon": true,
+    "animations": {
+      "idle": "idle.fbx",
+      "walk": "walking.fbx",
+      "pray": "praying.fbx",
+      "bow": "bowing.fbx",
+      "sit": "sitting.fbx",
+      "crouch": "kneeling.fbx",
+      "toss": "throwing.fbx",
+      "talk": "talking.fbx"
+    }
   }
 }

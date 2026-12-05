@@ -110,7 +110,7 @@ Models:
   bow, sit, crouch, toss, talk) were checked in Blender and in the game.
 - **Visitor, female** (`visitor_female.glb`, "Nữ"): a Mixamo character downloaded *With Skin* with its
   "Standing Idle" clip, kept as `#idle`. The player picks a model on the start screen ("Nhân vật: Nam /
-  Nữ", also in the ⚙️ menu); the choice is stored with the name under `chua-ao-net` (src/net/store.ts,
+  Nữ / Chibi", also in the ⚙️ menu); the choice is stored with the name under `chua-ao-net` (src/net/store.ts,
   `model`). Conversion (scripts outside the repository):
   - three.js FBXLoader in Node; FBXLoader nests a duplicate bone for every extra skinned mesh that uses
     it, so the converter keeps one bone per name, remaps every mesh's skin indices to that single
@@ -122,13 +122,45 @@ Models:
     quantization volume, so the three meshes keep one skin), meshopt; WebP textures: 2048 px base colour
     (from 4096), 1024 px normal map, 1024 px hair (RGBA, alpha-tested at 0.4, double-sided). Matte:
     roughness 0.8, metalness 0; the specular and gloss maps are dropped. About 1.07 MB, from a 53 MB FBX.
-- **Choosing the visitor**: `visitor_<model>` is used, else a generic `visitor` entry, else the other
+- **Visitor, chibi** (`visitor_chibi.glb`, "Chibi"): a cute chibi version of the male lay visitor, made
+  from scratch in Blender (headless, scripts outside the repository), not by deforming a realistic body:
+  - proportions: about 2.9 heads tall (1.25 m in the game; the head with its hair is about a third of the
+    height), short torso and limbs, mitten hands with a separate thumb, round cloth shoes;
+  - the soft parts are signed-distance "sculpts" (smooth unions of ellipsoids, capsules and round cones)
+    polygonised with marching cubes: the robe (torso, bell-shaped long sleeves and an A-line skirt to the
+    ankles with soft folds, one closed surface, QuadriFlow-remeshed to clean quads, then opened at the
+    cuffs, hem and neck with an inward rim), the dark trousers with the shoes (white sole), the hands and
+    the neck. The head is a slightly flattened round quad sphere (broad cranium, round cheeks, small chin)
+    with small ears and a tiny nose; the short dark hair is a shell between a scalloped hairline (soft
+    fringe locks, short sides and sideburns, nape) and the crown, with a lighter sheen band in vertex
+    colour; the crossed collar (*giao lĩnh*, the outer panel closing on his right) is two bands laid on the
+    robe with a seam down the right side;
+  - the face is painted (1024 px atlas, planar projection on the front of the head): big glossy brown eyes
+    with highlights and a lash line, short brows, a small smile, blush; the bottom strip of the atlas holds
+    flat patches for skin, trousers, shoe cloth and sole;
+  - **rig**: the same 65 `mixamorig:*` bones, with the joints moved to chibi proportions while every bone
+    keeps its rest orientation, so the clips retarget exactly as on the other visitors (world rotation per
+    bone; hip height scaled by the rest hip height). Skin weights are smooth functions of position (along
+    the spine, the arm chain from the chest out to the forearm, the legs), evaluated for every layer at the
+    same place, so the robe, collar, sleeves and hands never tear apart; the skirt blends from the waist
+    into hips + the leg on each side, following the shin from above the knee so it drapes over a raised
+    knee (kneeling) instead of sticking out. The arms are long enough for the palms to meet when praying;
+    no per-clip offsets are needed;
+  - materials: `body` (skin atlas), `shirt` (robe colour `#8a6f5a` x vertex colours, double-sided; the
+    robe colour replaces it online) and `hair`; `"toon": true` in the manifest turns them into
+    `MeshToonMaterial` with a three-tone ramp (AnimatedCharacter); no outline;
+  - `walkSpeed` 1.0 m/s (measured on the planted foot), so at the player's 2.3 m/s the walk clip plays at
+    2.3x (the walk rate is clamped at 2.5x, raised from 2x for this model); `eye` 1.0 m is where the
+    camera looks (1.3 m for the others);
+  - about 17k triangles, 0.13 MB (WebP, quantization, meshopt).
+- **Choosing the visitor**: `visitor_<model>` is used, else a generic `visitor` entry, else another
   model; without any, the procedural figure stays. The procedural figure is also shown while the model
   loads and if it fails.
 - **Online**, the shirt material's colour is replaced by the visitor's robe colour (`look`; its texture and
   vertex colours stay), for the local player and for the others. Tinted materials are shared per colour; geometry and textures are shared by all.
-- **Multiplayer**: the model travels in the `join` look (`packLook`: robe + 10 × model index; old clients'
-  0–9 mean male) and the server keeps only whitelisted values (`cleanLook`). Other visitors are rendered
+- **Multiplayer**: the model travels in the `join` look (`packLook`: robe + 10 × model index, 0 male,
+  1 female, 2 chibi; old clients' 0–9 mean male, and an old client or server maps an index it does not
+  know, such as the chibi's 20–29, to male) and the server keeps only whitelisted values (`cleanLook`). Other visitors are rendered
   with `AnimatedCharacter` (their replicated animation state; one mixer each) within 35 m of the camera
   and as the procedural figure beyond. A model changed in the ⚙️ menu while online is seen by the others
   after the next connection (reload / rejoin).
@@ -149,7 +181,8 @@ Models:
   the file names (keys: `visitor`, `abbot`). Any state may be left out: `ring` falls back to `bow`, then `pray`; others fall back to `idle`.
 - A state may hold its arms in another clip's pose: `"idle.fbx+arms:praying.fbx@3.7"` plays `idle.fbx` with
   the shoulder, arm, forearm and hand bones (fingers included) fixed at `praying.fbx`'s pose 3.7 s in.
-- `height` is the character's height in metres; `rotateY` (radians) turns a model that does not face +z;
+- `height` is the character's height in metres; `eye` (player only) the height the camera looks at
+  (default 1.3 m); `toon: true` gives the model cel-shaded materials; `rotateY` (radians) turns a model that does not face +z;
   `walkSpeed` (m/s, default 0.97 x height, i.e. 1.6 m/s at 1.65 m) is the ground speed the walk clip
   covers at normal playback, used to keep the steps in sync with the movement. Measure it on the model:
   play the in-place clip and take the backward speed of the planted foot (toe) while it is on the ground.

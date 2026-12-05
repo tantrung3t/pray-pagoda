@@ -7,7 +7,6 @@ import { player, walkTo } from '../lib/player'
 import { HALL } from '../lib/layout'
 import { useStore } from '../store'
 
-const EYE = 1.3 // look at the player's chest/head
 const tmp = new THREE.Vector3()
 
 /** Third-person camera: orbits around the player and follows them as they walk. */
@@ -53,7 +52,7 @@ export function CameraRig() {
       frozen.current = false
       // snap behind the player
       lastTeleport.current = player.teleportNonce
-      c.target.set(player.pos.x, player.pos.y + EYE, player.pos.z)
+      c.target.set(player.pos.x, player.pos.y + player.eye, player.pos.z)
       // inside the main hall the camera stays close so it does not end up behind a wall
       const indoors = Math.abs(player.pos.x - HALL.x) < 7.2 && player.pos.z < HALL.z + 4 && player.pos.z > HALL.z - 5.5
       const dist = indoors ? 3.4 : 6.5
@@ -63,7 +62,7 @@ export function CameraRig() {
       return
     }
     // move target and camera together so the user's chosen angle and zoom are kept
-    tmp.set(player.pos.x, player.pos.y + EYE, player.pos.z).sub(c.target)
+    tmp.set(player.pos.x, player.pos.y + player.eye, player.pos.z).sub(c.target)
     tmp.multiplyScalar(1 - Math.exp(-dt * 10))
     c.target.add(tmp)
     camera.position.add(tmp)

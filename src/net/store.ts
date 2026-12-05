@@ -3,7 +3,7 @@
 // persisted, under their own key; chat messages are never stored.
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { CHAT_MAX, LOOKS, cleanName, type VisitorModel } from './protocol'
+import { CHAT_MAX, LOOKS, cleanName, isVisitorModel, type VisitorModel } from './protocol'
 
 /**
  * - solo: no name given (or not entered yet), no connection
@@ -78,6 +78,7 @@ interface NetState {
 export const MODELS: { key: VisitorModel; label: string }[] = [
   { key: 'male', label: 'Nam' },
   { key: 'female', label: 'Nữ' },
+  { key: 'chibi', label: 'Chibi' },
 ]
 
 let logKey = 0
@@ -104,7 +105,7 @@ export const useNet = create<NetState>()(
       unread: 0,
 
       setName: (n) => set({ name: cleanName(n) }),
-      setModel: (model) => set({ model: model === 'female' ? 'female' : 'male' }),
+      setModel: (model) => set({ model: isVisitorModel(model) ? model : 'male' }),
       toggleMute: (name) =>
         set((s) => {
           const muted = { ...s.muted }
@@ -121,7 +122,7 @@ export const useNet = create<NetState>()(
       // older saves have no model; anything unexpected becomes the default
       merge: (saved, current) => {
         const p = (saved ?? {}) as Partial<NetState>
-        return { ...current, ...p, model: p.model === 'female' ? 'female' : 'male' }
+        return { ...current, ...p, model: isVisitorModel(p.model) ? p.model : 'male' }
       },
     },
   ),

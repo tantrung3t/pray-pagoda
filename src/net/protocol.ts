@@ -42,15 +42,19 @@ export const LOOKS = 10
 
 /**
  * Player models (public/characters/characters.json: `visitor_<model>`). A look packs both choices:
- * look = robe colour + LOOKS x model index, so 0–9 (what older clients send) is the male model.
+ * look = robe colour + LOOKS x model index, so 0–9 (what older clients send) is the male model. New models
+ * are only ever appended: an older client or server maps an index it does not know to the first model.
  */
-export const VISITOR_MODELS = ['male', 'female'] as const
+export const VISITOR_MODELS = ['male', 'female', 'chibi'] as const
 export type VisitorModel = (typeof VISITOR_MODELS)[number]
 
 /** The look value sent in `join` for a robe colour and a model. */
 export function packLook(robe: number, model: VisitorModel): number {
   return lookIndex(robe) + LOOKS * Math.max(0, VISITOR_MODELS.indexOf(model))
 }
+
+/** Whether a value is a known player model. */
+export const isVisitorModel = (m: unknown): m is VisitorModel => (VISITOR_MODELS as readonly unknown[]).includes(m)
 
 /** The model a look selects (unknown values: the first model). */
 export function lookModel(l: unknown): VisitorModel {

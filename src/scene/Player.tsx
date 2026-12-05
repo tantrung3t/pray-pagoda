@@ -117,6 +117,10 @@ export function Player() {
   }, [])
   const model = useNet((n) => n.model)
   const spec = useMemo(() => visitorSpec(manifest, model), [manifest, model])
+  useEffect(() => {
+    // the camera looks at the chest/head of the chosen model (lower for the chibi)
+    player.eye = spec?.eye ?? 1.3
+  }, [spec])
   const moveSpeed = useRef(0) // m/s, so the walk clip's steps match the movement
   const animState = useMemo(
     () => (): CharacterState => {

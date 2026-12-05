@@ -20,6 +20,8 @@ export const player = {
   actionUntil: 0,
   /** bumped on teleport so the camera can snap behind the player */
   teleportNonce: 0,
+  /** height above the feet the camera looks at (CharacterSpec.eye of the player's model) */
+  eye: 1.3,
 }
 
 export const now = () => performance.now() / 1000

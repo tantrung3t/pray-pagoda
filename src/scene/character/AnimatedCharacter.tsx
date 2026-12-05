@@ -24,6 +24,13 @@ export interface CharacterSpec {
   rotateY?: number
   /** ground speed (m/s) the walk clip covers at normal playback, used to match steps to movement (default 0.97 x height) */
   walkSpeed?: number
+  /** height (m) the third-person camera looks at, for the player character (default 1.3) */
+  eye?: number
+  /**
+   * cel shading: the model's materials become MeshToonMaterial (same colour, texture, vertex colours and
+   * sidedness) with a small three-tone gradient, e.g. for the chibi visitor
+   */
+  toon?: boolean
   /**
    * animation state -> clip file (relative to /characters/), or "file.glb#clipName" for a named clip. A clip
    * may hold its arms in another clip's pose: "idle.fbx+arms:praying.fbx@3.7" plays idle.fbx with the
@@ -33,14 +40,51 @@ export interface CharacterSpec {
   animations: Partial<Record<AnimState, string>>
 }
 
-export type CharacterManifest = Partial<Record<'visitor' | 'visitor_male' | 'visitor_female' | 'abbot' | 'novice', CharacterSpec>>
+export type CharacterManifest = Partial<Record<'visitor' | 'visitor_male' | 'visitor_female' | 'visitor_chibi' | 'abbot' | 'novice', CharacterSpec>>
 
-/** Player models the user can choose between ("Nhân vật: Nam / Nữ"). */
+/** Player models the user can choose between ("Nhân vật: Nam / Nữ / Chibi"). */
 export type { VisitorModel }
 
-/** The visitor character for a chosen model: `visitor_<model>`, else the generic `visitor` entry, else the other model. */
+/** The visitor character for a chosen model: `visitor_<model>`, else the generic `visitor` entry, else another model. */
 export function visitorSpec(m: CharacterManifest, model: VisitorModel): CharacterSpec | undefined {
-  return m[`visitor_${model}`] ?? m.visitor ?? m[model === 'male' ? 'visitor_female' : 'visitor_male']
+  return m[`visitor_${model}`] ?? m.visitor ?? m[model === 'male' ? 'visitor_female' : 'visitor_male'] ?? m.visitor_female
+}
+
+let toonRamp: THREE.DataTexture | null = null
+/** Three-tone light ramp for MeshToonMaterial (shadow, mid, lit), sampled without filtering. */
+function toonGradient() {
+  if (!toonRamp) {
+    toonRamp = new THREE.DataTexture(new Uint8Array([150, 150, 150, 255, 210, 210, 210, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat)
+    toonRamp.minFilter = toonRamp.magFilter = THREE.NearestFilter
+    toonRamp.generateMipmaps = false
+    toonRamp.needsUpdate = true
+  }
+  return toonRamp
+}
+
+/** Replaces the standard materials of a loaded model by cel-shaded ones (CharacterSpec.toon). */
+function toToon(root: THREE.Object3D) {
+  const done = new Map<THREE.Material, THREE.Material>()
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return
+    const src = mesh.material as THREE.MeshStandardMaterial
+    let t = done.get(src)
+    if (!t) {
+      t = new THREE.MeshToonMaterial({
+        name: src.name,
+        color: src.color,
+        map: src.map,
+        vertexColors: src.vertexColors,
+        side: src.side,
+        alphaTest: src.alphaTest,
+        transparent: src.transparent,
+        gradientMap: toonGradient(),
+      })
+      done.set(src, t)
+    }
+    mesh.material = t
+  })
 }
 
 const BASE = `${import.meta.env.BASE_URL}characters/`
@@ -181,6 +225,7 @@ function loadCharacter(spec: CharacterSpec, gl: THREE.WebGLRenderer) {
         console.warn(`[characters] could not load the model ${spec.model}; using the procedural figure`, err)
         return null
       }
+      if (spec.toon) toToon(model.scene)
       const clips: Partial<Record<AnimState, THREE.AnimationClip>> = {}
       /** one clip reference ("file" or "file#name"), in place and retargeted to the model */
       const clipOf = async (ref: string, state: string) => {
@@ -243,8 +288,8 @@ const LOOPING = new Set<AnimState>(['idle', 'walk', 'sit', 'talk', 'bow', 'sweep
 /**
  * Default for CharacterSpec.walkSpeed, per metre of height (about 1.6 m/s at 1.65 m), as for Mixamo's
  * "Walking". Clips that differ set `walkSpeed` in the manifest, measured from the planted foot: the
- * shared walking.fbx covers 1.55 m/s on the male visitor, 1.40 m/s on the female one and 1.55 m/s on
- * the abbot (the male visitor's body).
+ * shared walking.fbx covers 1.55 m/s on the male visitor, 1.40 m/s on the female one, 1.55 m/s on
+ * the abbot (the male visitor's body) and 1.0 m/s on the short-legged chibi.
  */
 const WALK_CLIP_SPEED_PER_M = 0.97
 
@@ -342,7 +387,8 @@ function SkinnedCharacter({ spec, asset, getState, tint }: { spec: CharacterSpec
       const m = o as THREE.Mesh
       if (m.isMesh) {
         m.castShadow = true
-        m.receiveShadow = true
+        // cel-shaded models skip received shadows: self-shadowing (hair on the face) breaks into hard bands and acne
+        m.receiveShadow = !spec.toon
         m.frustumCulled = false // skinned bounds do not follow the animation
         if (tint && m.name === 'shirt' && !Array.isArray(m.material)) m.material = tintedMaterial(m.material, tint)
       }
@@ -355,7 +401,7 @@ function SkinnedCharacter({ spec, asset, getState, tint }: { spec: CharacterSpec
       heights.set(asset.scene, h)
     }
     return { object, scale: (spec.height ?? 1.65) / h }
-  }, [asset, spec.height, tint])
+  }, [asset, spec.height, spec.toon, tint])
 
   const mixer = useMemo(() => new THREE.AnimationMixer(object), [object])
   const actions = useMemo(() => {
@@ -407,7 +453,8 @@ function SkinnedCharacter({ spec, asset, getState, tint }: { spec: CharacterSpec
     }
     const walk = actions.walk
     const clipSpeed = spec.walkSpeed ?? WALK_CLIP_SPEED_PER_M * (spec.height ?? 1.65)
-    if (walk) walk.timeScale = resolved === 'walk' ? THREE.MathUtils.clamp(speed / clipSpeed, 0.25, 2) : 1
+    // up to 2.5x: the short-legged chibi needs about 2.3x at the player's walking speed
+    if (walk) walk.timeScale = resolved === 'walk' ? THREE.MathUtils.clamp(speed / clipSpeed, 0.25, 2.5) : 1
     mixer.update(dt)
     if (bend || nod) {
       object.updateMatrixWorld(true)
