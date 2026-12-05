@@ -131,7 +131,11 @@ Models:
     polygonised with marching cubes: the robe (torso, bell-shaped long sleeves and an A-line skirt to
     mid-shin with soft folds, one closed surface, QuadriFlow-remeshed to clean quads, then opened at the
     cuffs, hem and neck with an inward rim), the dark trousers with the shoes (white sole), the hands and
-    the neck. The head is a slightly flattened round quad sphere (broad cranium, round cheeks, small chin)
+    the neck. The neck opening is cut only inside a small radius around the neck: a plain horizontal cut
+    at collar height would also slice open the tops of the shoulders and sleeves, which are at the same
+    height. Marching cubes winds faces inward, so every part is re-oriented outward (the skin material is
+    single-sided; inside-out hands, shoes and neck render as their inner walls). The neck widens at the
+    base and the neck rim turns in, so no gap shows between neck and collar. The head is a slightly flattened round quad sphere (broad cranium, round cheeks, small chin)
     with small ears and a tiny nose; the short dark hair is a shell between a scalloped hairline (soft
     fringe locks, short sides and sideburns, nape) and the crown, with a lighter sheen band in vertex
     colour; the crossed collar (*giao lĩnh*, the outer panel closing on his right) is two bands laid on the
@@ -154,7 +158,7 @@ Models:
     `MeshToonMaterial` with a three-tone ramp (AnimatedCharacter) that receives no shadows; no outline;
   - `walkSpeed` 1.54 m/s (measured on the planted foot, as for the male visitor), so the walk clip plays at
     1.49x at the player's 2.3 m/s; `eye` 1.35 m is where the camera looks;
-  - about 18.4k triangles, 0.14 MB (WebP, quantization, meshopt).
+  - about 19.3k triangles, 0.14 MB (WebP, quantization, meshopt).
 - **Choosing the visitor**: `visitor_<model>` is used, else a generic `visitor` entry, else another
   model; without any, the procedural figure stays. The procedural figure is also shown while the model
   loads and if it fails.
