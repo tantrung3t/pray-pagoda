@@ -43,9 +43,9 @@
   },
   "visitor_chibi": {
     "model": "visitor_chibi.glb",
-    "height": 1.25,
-    "walkSpeed": 1.0,
-    "eye": 1.0,
+    "height": 1.7,
+    "walkSpeed": 1.54,
+    "eye": 1.35,
     "toon": true,
     "animations": {
       "idle": "idle.fbx",

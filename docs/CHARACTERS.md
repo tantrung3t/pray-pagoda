@@ -122,13 +122,14 @@ Models:
     quantization volume, so the three meshes keep one skin), meshopt; WebP textures: 2048 px base colour
     (from 4096), 1024 px normal map, 1024 px hair (RGBA, alpha-tested at 0.4, double-sided). Matte:
     roughness 0.8, metalness 0; the specular and gloss maps are dropped. About 1.07 MB, from a 53 MB FBX.
-- **Visitor, chibi** (`visitor_chibi.glb`, "Chibi"): a cute chibi version of the male lay visitor, made
-  from scratch in Blender (headless, scripts outside the repository), not by deforming a realistic body:
-  - proportions: about 2.9 heads tall (1.25 m in the game; the head with its hair is about a third of the
-    height), short torso and limbs, mitten hands with a separate thumb, round cloth shoes;
+- **Visitor, chibi** (`visitor_chibi.glb`, "Chibi"): a cute, stylised version of the male lay visitor with
+  a chibi head, made from scratch in Blender (headless, scripts outside the repository), not by deforming
+  a realistic body:
+  - proportions: as tall as the abbot (1.70 m) with adult legs and torso and a big round head (about
+    0.31 m with the hair, roughly 5.5 heads tall); mitten hands with a separate thumb, round cloth shoes;
   - the soft parts are signed-distance "sculpts" (smooth unions of ellipsoids, capsules and round cones)
-    polygonised with marching cubes: the robe (torso, bell-shaped long sleeves and an A-line skirt to the
-    ankles with soft folds, one closed surface, QuadriFlow-remeshed to clean quads, then opened at the
+    polygonised with marching cubes: the robe (torso, bell-shaped long sleeves and an A-line skirt to
+    mid-shin with soft folds, one closed surface, QuadriFlow-remeshed to clean quads, then opened at the
     cuffs, hem and neck with an inward rim), the dark trousers with the shoes (white sole), the hands and
     the neck. The head is a slightly flattened round quad sphere (broad cranium, round cheeks, small chin)
     with small ears and a tiny nose; the short dark hair is a shell between a scalloped hairline (soft
@@ -138,21 +139,22 @@ Models:
   - the face is painted (1024 px atlas, planar projection on the front of the head): big glossy brown eyes
     with highlights and a lash line, short brows, a small smile, blush; the bottom strip of the atlas holds
     flat patches for skin, trousers, shoe cloth and sole;
-  - **rig**: the same 65 `mixamorig:*` bones, with the joints moved to chibi proportions while every bone
+  - **rig**: the same 65 `mixamorig:*` bones, with the joints moved to these proportions while every bone
     keeps its rest orientation, so the clips retarget exactly as on the other visitors (world rotation per
     bone; hip height scaled by the rest hip height). Skin weights are smooth functions of position (along
     the spine, the arm chain from the chest out to the forearm, the legs), evaluated for every layer at the
-    same place, so the robe, collar, sleeves and hands never tear apart; the skirt blends from the waist
-    into hips + the leg on each side, following the shin from above the knee so it drapes over a raised
-    knee (kneeling) instead of sticking out. The arms are long enough for the palms to meet when praying;
-    no per-clip offsets are needed;
+    same place, so the robe, collar, sleeves and hands never tear apart; the skirt follows the leg on each
+    side from just below the waist, taking the shin from above the knee so it drapes over a raised knee
+    (kneeling), and the trousers under the skirt carry exactly the skirt's leg weights (the thighs, never
+    visible, are cut away), so no knee shows through when walking or throwing. The arms are in proportion
+    (shoulder offset : arm length as on the Mixamo body), so the palms meet when praying; no per-clip
+    offsets are needed;
   - materials: `body` (skin atlas), `shirt` (robe colour `#8a6f5a` x vertex colours, double-sided; the
     robe colour replaces it online) and `hair`; `"toon": true` in the manifest turns them into
-    `MeshToonMaterial` with a three-tone ramp (AnimatedCharacter); no outline;
-  - `walkSpeed` 1.0 m/s (measured on the planted foot), so at the player's 2.3 m/s the walk clip plays at
-    2.3x (the walk rate is clamped at 2.5x, raised from 2x for this model); `eye` 1.0 m is where the
-    camera looks (1.3 m for the others);
-  - about 17k triangles, 0.13 MB (WebP, quantization, meshopt).
+    `MeshToonMaterial` with a three-tone ramp (AnimatedCharacter) that receives no shadows; no outline;
+  - `walkSpeed` 1.54 m/s (measured on the planted foot, as for the male visitor), so the walk clip plays at
+    1.49x at the player's 2.3 m/s; `eye` 1.35 m is where the camera looks;
+  - about 18.4k triangles, 0.14 MB (WebP, quantization, meshopt).
 - **Choosing the visitor**: `visitor_<model>` is used, else a generic `visitor` entry, else another
   model; without any, the procedural figure stays. The procedural figure is also shown while the model
   loads and if it fails.

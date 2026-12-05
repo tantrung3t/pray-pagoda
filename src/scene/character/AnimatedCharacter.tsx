@@ -289,7 +289,7 @@ const LOOPING = new Set<AnimState>(['idle', 'walk', 'sit', 'talk', 'bow', 'sweep
  * Default for CharacterSpec.walkSpeed, per metre of height (about 1.6 m/s at 1.65 m), as for Mixamo's
  * "Walking". Clips that differ set `walkSpeed` in the manifest, measured from the planted foot: the
  * shared walking.fbx covers 1.55 m/s on the male visitor, 1.40 m/s on the female one, 1.55 m/s on
- * the abbot (the male visitor's body) and 1.0 m/s on the short-legged chibi.
+ * the abbot (the male visitor's body) and 1.54 m/s on the chibi.
  */
 const WALK_CLIP_SPEED_PER_M = 0.97
 
@@ -453,8 +453,7 @@ function SkinnedCharacter({ spec, asset, getState, tint }: { spec: CharacterSpec
     }
     const walk = actions.walk
     const clipSpeed = spec.walkSpeed ?? WALK_CLIP_SPEED_PER_M * (spec.height ?? 1.65)
-    // up to 2.5x: the short-legged chibi needs about 2.3x at the player's walking speed
-    if (walk) walk.timeScale = resolved === 'walk' ? THREE.MathUtils.clamp(speed / clipSpeed, 0.25, 2.5) : 1
+    if (walk) walk.timeScale = resolved === 'walk' ? THREE.MathUtils.clamp(speed / clipSpeed, 0.25, 2) : 1
     mixer.update(dt)
     if (bend || nod) {
       object.updateMatrixWorld(true)
