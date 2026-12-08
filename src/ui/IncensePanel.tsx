@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { strikeMatch, knockMo } from '../lib/audio'
 import { lunarLabel, solarToLunar } from '../lib/lunar'
-import { doAction } from '../lib/player'
-import { newEventId } from '../net/protocol'
+import { doAction, player } from '../lib/player'
+import { INCENSE_PLANT_MS, newEventId } from '../net/protocol'
 import { sendEvent } from '../net/connection'
 import { remoteStickSlots } from '../net/shared'
 
@@ -28,14 +28,16 @@ export function IncensePanel() {
     close()
     // the visitor raises the incense, bows, then plants the sticks in the urn
     strikeMatch()
+    player.incenseCount = count
     doAction('pray', 5.5)
+    // shared with the room when lit (so the others see the sticks in the visitor's hands): the number of
+    // sticks only, never the intention or wish
+    const eid = newEventId()
+    sendEvent('incense', { c: count }, eid)
     setTimeout(() => {
-      // shared with the room: the number of sticks only, never the intention or wish
-      const eid = newEventId()
       light(count, it.label, wish.trim(), eid, remoteStickSlots())
-      sendEvent('incense', { c: count }, eid)
       knockMo(true)
-    }, 3200)
+    }, INCENSE_PLANT_MS)
     toast(`Bạn đã thắp ${count} nén nhang – ${it.label.toLowerCase()}. Nhang sẽ cháy trong khoảng 20 phút.`)
   }
 

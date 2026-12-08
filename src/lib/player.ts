@@ -22,6 +22,8 @@ export const player = {
   teleportNonce: 0,
   /** height above the feet the camera looks at (CharacterSpec.eye of the player's model) */
   eye: 1.3,
+  /** incense sticks the visitor holds while lighting incense (the 'pray' action), until they are planted */
+  incenseCount: 3,
 }
 
 export const now = () => performance.now() / 1000

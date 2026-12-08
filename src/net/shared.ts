@@ -11,6 +11,7 @@ import {
   EVENT_RULES,
   LANTERN_COLORS,
   LANTERN_LIFE_MS,
+  INCENSE_PLANT_MS,
   STICK_STAGGER_MS,
   WISH_SLOTS,
   type EventData,
@@ -108,9 +109,15 @@ function lanternOf(ev: SharedEvent & { k: 'lantern' }, prev?: RemoteLantern): Re
 function ribbonOf(ev: SharedEvent & { k: 'wish' }, prev?: RemoteRibbon): RemoteRibbon {
   return prev ?? { e: ev.e, at: toLocalTime(ev.at), slot: ev.d.s, from: ev.d.f, name: ev.n }
 }
-function incenseOf(ev: SharedEvent & { k: 'incense' }, prev?: RemoteIncense): RemoteIncense {
-  return prev ?? { e: ev.e, at: toLocalTime(ev.at), count: ev.d.c, name: ev.n }
+function incenseOf(ev: SharedEvent & { k: 'incense' }, prev?: RemoteIncense, delay = 0): RemoteIncense {
+  return prev ?? { e: ev.e, at: toLocalTime(ev.at) + delay, count: ev.d.c, name: ev.n }
 }
+
+/**
+ * Incense other visitors hold between their palms before planting it: player id -> how many sticks, and
+ * until when (local clock, ms). RemotePlayers.tsx shows them in their hands.
+ */
+export const heldIncense = new Map<string, { count: number; until: number }>()
 
 /** Drops items that have left the river / burnt down / expired. */
 export function pruneShared() {
@@ -176,11 +183,19 @@ export function applyEvent(i: string, ev: SharedEvent) {
       // the ribbon chimes itself when it catches on the branch (WishTree.tsx)
       useShared.setState({ ribbons: [...s.ribbons, ribbonOf(ev)].slice(-cap('wish')) })
       break
-    case 'incense':
+    case 'incense': {
       if (s.incense.some((x) => x.e === ev.e)) return
-      useShared.setState({ incense: [...s.incense, incenseOf(ev)].slice(-cap('incense')) })
-      knockMo(true, { x: BURNER.x, y: 1.4, z: BURNER.z, ref: 4 })
+      // sent when the sticks are lit, planted INCENSE_PLANT_MS later; older clients send it when planting,
+      // well into their 'pray' action by then
+      const r = remotes.get(i)
+      const late = r?.anim === 'pray' && performance.now() / 1000 - r.actionStart > 1.5
+      const delay = late ? 0 : INCENSE_PLANT_MS
+      if (!late) heldIncense.set(i, { count: ev.d.c, until: toLocalTime(ev.at) + delay })
+      useShared.setState({ incense: [...s.incense, incenseOf(ev, undefined, delay)].slice(-cap('incense')) })
+      if (late) knockMo(true, { x: BURNER.x, y: 1.4, z: BURNER.z, ref: 4 })
+      else setTimeout(() => knockMo(true, { x: BURNER.x, y: 1.4, z: BURNER.z, ref: 4 }), delay)
       break
+    }
     case 'bell':
       // BellTower.tsx swings the striker and rings the bell where it hangs
       useShared.setState({ bellNonce: s.bellNonce + 1 })
@@ -199,6 +214,7 @@ export function applyEvent(i: string, ev: SharedEvent) {
 export function clearShared() {
   for (const id of [...chants.keys()]) stopChant(id)
   useShared.setState({ lanterns: [], ribbons: [], incense: [] })
+  heldIncense.clear()
 }
 
 /** A player left the room: their chanting stops (their items stay until they expire). */
@@ -283,7 +299,7 @@ export function remoteSticks(own: IncenseStick[], incense: RemoteIncense[]): Inc
       while (slot < MAX_STICKS && used.has(slot)) slot++
       if (slot >= MAX_STICKS) return out
       used.add(slot)
-      out.push({ id: `${x.e}-${n}`, litAt: x.at + n * STICK_STAGGER_MS, slot })
+      out.push({ id: `${x.e}-${n}`, litAt: x.at + n * STICK_STAGGER_MS, slot, plantAt: x.at })
     }
   }
   return out

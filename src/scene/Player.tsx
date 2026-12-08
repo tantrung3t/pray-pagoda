@@ -11,6 +11,8 @@ import { useStore } from '../store'
 import { poseVisitor } from './visitorPose'
 import { robeColor, robeMaterial } from './robes'
 import { useNet } from '../net/store'
+import { INCENSE_PLANT_MS } from '../net/protocol'
+import { FixedIncense, showFixedSticks, useHeldIncense } from './character/HeldIncense'
 
 const WALK_SPEED = 2.3
 const GRAVITY = 18
@@ -102,6 +104,11 @@ function TargetMarker() {
   )
 }
 
+/** Incense sticks in the visitor's hands: from lighting them until they are planted in the burner. */
+function heldSticks() {
+  return player.action === 'pray' && now() - player.actionStart < INCENSE_PLANT_MS / 1000 ? player.incenseCount : 0
+}
+
 /** The visitor the user controls: click/tap to walk, or WASD / arrow keys. */
 export function Player() {
   const root = useRef<THREE.Group>(null)
@@ -121,6 +128,9 @@ export function Player() {
     // the camera looks at the chest/head of the chosen model (lower for the chibi)
     player.eye = spec?.eye ?? 1.3
   }, [spec])
+  // incense sticks in the skinned character's hands (see heldSticks)
+  const held = useHeldIncense(spec?.incense)
+  const onPose = (model: THREE.Object3D) => held.place(model, heldSticks())
   const moveSpeed = useRef(0) // m/s, so the walk clip's steps match the movement
   const animState = useMemo(
     () => (): CharacterState => {
@@ -288,7 +298,7 @@ export function Player() {
     }
     const a = player.action
     poseVisitor(rig, a === 'none' ? (moving ? 'walk' : 'idle') : a, t - player.actionStart, s.phase)
-    if (incense.current) incense.current.visible = a === 'pray'
+    showFixedSticks(incense.current, heldSticks())
 
     // ---- activity zone ----
     s.zoneTimer += dt
@@ -303,21 +313,8 @@ export function Player() {
   // procedural figure: used without a skinned visitor, while it loads, and if it fails to load
   const figure = (
     <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98} robe={look === null ? undefined : robeMaterial(look)}>
-      {/* three incense sticks held between joined palms while praying */}
-      <group ref={incense} position={[0, 1.2, 0.42]} visible={false}>
-        {[-0.025, 0, 0.025].map((x) => (
-          <group key={x} position={[x, 0.18, 0]} rotation={[0, 0, x * 4]}>
-            <mesh>
-              <cylinderGeometry args={[0.006, 0.006, 0.36, 4]} />
-              <meshStandardMaterial color="#6b4a2e" />
-            </mesh>
-            <mesh position={[0, 0.18, 0]}>
-              <sphereGeometry args={[0.011, 6, 4]} />
-              <meshBasicMaterial color={[6, 1.6, 0.3]} toneMapped={false} />
-            </mesh>
-          </group>
-        ))}
-      </group>
+      {/* incense held between the joined palms while lighting it */}
+      <FixedIncense group={incense} />
     </Monk>
   )
 
@@ -330,12 +327,13 @@ export function Player() {
         {spec ? (
           <CharacterBoundary key={model} fallback={figure}>
             <Suspense fallback={figure}>
-              <AnimatedCharacter spec={spec} getState={animState} fallback={figure} tint={look === null ? undefined : robeColor(look)} />
+              <AnimatedCharacter spec={spec} getState={animState} fallback={figure} tint={look === null ? undefined : robeColor(look)} onPose={onPose} />
             </Suspense>
           </CharacterBoundary>
         ) : (
           figure
         )}
+        {held.node}
       </group>
       <TargetMarker />
     </>

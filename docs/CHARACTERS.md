@@ -188,6 +188,18 @@ Models:
     round while the clips blend; leaves are pushed while the bristles are on the ground), the book between them;
   - `toon: true`; about 13.4k triangles, 0.25 MB. The speech bubble sits at 1.55 m (sweeper) and 1.15 m
     (reader). Without the model (or while it loads) the procedural novice figure is used.
+- **Incense in the hands** (`src/scene/character/HeldIncense.tsx`): while lighting incense ("Thắp nhang") the
+  visitor holds the 1, 3 or 5 sticks chosen in the panel: thin sticks of 0.33 m (a red handle end, a dark
+  body, a glowing tip that flickers, a faint two-sprite smoke wisp), slightly fanned. They are placed every
+  frame from the pose (`onPose`): at the right hand's grip (`mixamorig:RightHand` to `HandMiddle1`), between
+  both palms once they are joined, held nearly upright; the same code fits Nam, Nữ and Chibi, and a model
+  can be fine-tuned with `"incense": {"along": m, "out": m}` in its manifest entry (none needs it now). The
+  procedural figure holds fixed sticks at its joined hands. They show from the start of the `pray` action
+  until the offering is planted in the burner, 3.2 s later (`INCENSE_PLANT_MS`), when the burner's sticks
+  appear. Geometry and materials are shared, no lights. Online, the `incense` event is now sent when the
+  lighting starts (its payload unchanged) and the other clients plant it 3.2 s later, showing the sticks in
+  that visitor's hands meanwhile; an event from an older client (sent at planting, while its sender is
+  already praying) is planted at once.
 - **Choosing the visitor**: `visitor_<model>` is used, else a generic `visitor` entry, else another
   model; without any, the procedural figure stays. The procedural figure is also shown while the model
   loads and if it fails.

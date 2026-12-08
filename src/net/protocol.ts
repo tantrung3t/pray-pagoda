@@ -93,6 +93,12 @@ export const LANTERN_LIFE_MS = 4 * 60 * 1000
 export const BURN_MS = 20 * 60 * 1000
 /** Delay between the sticks of one offering being planted (ms). */
 export const STICK_STAGGER_MS = 350
+/**
+ * Time from lighting incense ("Thắp nhang") to planting the sticks in the burner (ms): the visitor holds them
+ * between joined palms meanwhile. The `incense` event is sent when the sticks are lit; clients before this
+ * constant sent it when planting them (both are handled on receipt, see applyEvent in src/net/shared.ts).
+ */
+export const INCENSE_PLANT_MS = 3200
 /** Ribbon slots on the wish tree. */
 export const WISH_SLOTS = 36
 /** Flower lantern colours, in the order of the `c` index of a lantern event. */

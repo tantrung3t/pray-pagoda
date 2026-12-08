@@ -11,6 +11,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { assetManager, ktx2Loader } from '../pbr'
 import { assetUrl } from '../../lib/assetUrl'
 import type { VisitorModel } from '../../net/protocol'
+import type { IncenseHold } from './HeldIncense'
 
 /** Animation states used by the game. */
 export type AnimState = 'idle' | 'walk' | 'pray' | 'bow' | 'sit' | 'crouch' | 'toss' | 'ring' | 'talk' | 'sweep' | 'read'
@@ -31,6 +32,8 @@ export interface CharacterSpec {
    * sidedness) with a small three-tone gradient, e.g. for the chibi visitor
    */
   toon?: boolean
+  /** per-model fine tuning of the incense sticks held while lighting incense (players only) */
+  incense?: IncenseHold
   /**
    * animation state -> clip file (relative to /characters/), or "file.glb#clipName" for a named clip. A clip
    * may hold its arms in another clip's pose: "idle.fbx+arms:praying.fbx@3.7" plays idle.fbx with the

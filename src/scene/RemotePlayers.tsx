@@ -15,7 +15,9 @@ import { remotes } from '../net/remotes'
 import { sendState } from '../net/connection'
 import { setListener } from '../lib/audio'
 import { now, player } from '../lib/player'
-import { lookModel, type Anim } from '../net/protocol'
+import { INCENSE_PLANT_MS, lookModel, type Anim } from '../net/protocol'
+import { heldIncense } from '../net/shared'
+import { FixedIncense, showFixedSticks, useHeldIncense } from './character/HeldIncense'
 
 const NAME_Y = 1.98
 const BUBBLE_Y = 2.5
@@ -30,23 +32,18 @@ const SKINNED_BAND = 3
 const camPos = new THREE.Vector3()
 const camDir = new THREE.Vector3()
 
-/** Incense sticks held while praying (shared geometry and materials). */
-const STICK_GEO = new THREE.CylinderGeometry(0.006, 0.006, 0.36, 4)
-const TIP_GEO = new THREE.SphereGeometry(0.011, 6, 4)
-const STICK_MAT = new THREE.MeshStandardMaterial({ color: '#6b4a2e' })
-const TIP_MAT = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.6, 0.3), toneMapped: false })
-
-function Incense({ group }: { group: React.Ref<THREE.Group> }) {
-  return (
-    <group ref={group} position={[0, 1.2, 0.42]} visible={false}>
-      {[-0.025, 0, 0.025].map((x) => (
-        <group key={x} position={[x, 0.18, 0]} rotation={[0, 0, x * 4]}>
-          <mesh geometry={STICK_GEO} material={STICK_MAT} />
-          <mesh position={[0, 0.18, 0]} geometry={TIP_GEO} material={TIP_MAT} />
-        </group>
-      ))}
-    </group>
-  )
+/**
+ * Incense sticks another visitor holds: from their `incense` event (sent when they light it) until the
+ * sticks are planted. Clients before INCENSE_PLANT_MS send the event only when planting: while such a
+ * visitor kneels with the incense, three sticks are shown.
+ */
+function heldSticks(id: string) {
+  const r = remotes.get(id)
+  if (!r || r.anim !== 'pray') return 0
+  const h = heldIncense.get(id)
+  const t = Date.now()
+  if (h && t < h.until && t > h.until - INCENSE_PLANT_MS - 2000) return h.count
+  return !h || t > h.until + 2000 ? (now() - r.actionStart < INCENSE_PLANT_MS / 1000 ? 3 : 0) : 0
 }
 
 function NameTag({ id, name, look, tag }: { id: string; name: string; look: number; tag: React.Ref<HTMLDivElement> }) {
@@ -110,6 +107,9 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
   const model = lookModel(look)
   const spec = useMemo(() => visitorSpec(manifest, model), [manifest, model])
   const [near, setNear] = useState(true)
+  // incense sticks in their hands while they light incense
+  const held = useHeldIncense(spec?.incense)
+  const onPose = (model: THREE.Object3D) => held.place(model, heldSticks(id))
   const getState = useMemo(
     () => (): CharacterState => {
       const r = remotes.get(id)
@@ -128,7 +128,7 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
     const anim = r.anim
     if ((anim === 'sit') !== sitting) setSitting(anim === 'sit')
     poseVisitor(rig, anim, now() - r.actionStart, r.phase)
-    if (incense.current) incense.current.visible = anim === 'pray'
+    showFixedSticks(incense.current, heldSticks(id))
     const d = camera.getWorldPosition(camPos).distanceTo(g.position)
     if (near ? d > SKINNED_RANGE + SKINNED_BAND : d < SKINNED_RANGE - SKINNED_BAND) setNear(!near)
     // name tag: smaller with distance, hidden far away
@@ -143,7 +143,7 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
 
   const figure = (
     <Monk kind="visitor" sitting={sitting} rig={rig} scale={0.98} robe={robeMaterial(look)}>
-      <Incense group={incense} />
+      <FixedIncense group={incense} />
     </Monk>
   )
 
@@ -152,12 +152,13 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
       {spec && near ? (
         <CharacterBoundary key={model} fallback={figure}>
           <Suspense fallback={figure}>
-            <AnimatedCharacter spec={spec} getState={getState} fallback={figure} tint={robeColor(look)} />
+            <AnimatedCharacter spec={spec} getState={getState} fallback={figure} tint={robeColor(look)} onPose={onPose} />
           </Suspense>
         </CharacterBoundary>
       ) : (
         figure
       )}
+      {held.node}
       <NameTag id={id} name={name} look={look} tag={tag} />
       <ChatBubble id={id} />
     </group>

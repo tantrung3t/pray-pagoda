@@ -24,9 +24,12 @@ function Stick({ stick }: { stick: IncenseStick }) {
   const lean = useMemo(() => [(Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08] as const, [])
   const body = useRef<THREE.Mesh>(null)
   const tip = useRef<THREE.Group>(null)
+  const root = useRef<THREE.Group>(null)
   const ember = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.6, 0.3), toneMapped: false }), [])
 
   useFrame(({ clock }) => {
+    // another visitor's stick appears when they plant it
+    if (root.current) root.current.visible = !stick.plantAt || Date.now() >= stick.plantAt
     const elapsed = Math.max(0, Date.now() - stick.litAt)
     const left = Math.max(0, 1 - elapsed / BURN_MS)
     const len = 0.02 + (STICK_LEN - RED_LEN) * left
@@ -40,7 +43,7 @@ function Stick({ stick }: { stick: IncenseStick }) {
   })
 
   return (
-    <group position={[x, ASH_Y, z]} rotation={[lean[0], 0, lean[1]]}>
+    <group ref={root} position={[x, ASH_Y, z]} rotation={[lean[0], 0, lean[1]]}>
       <mesh position={[0, RED_LEN / 2, 0]} material={M.stub}>
         <cylinderGeometry args={[0.009, 0.009, RED_LEN, 5]} />
       </mesh>

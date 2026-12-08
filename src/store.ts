@@ -16,6 +16,8 @@ export interface IncenseStick {
   slot: number
   /** id of the shared event (multiplayer), so the room's copy is recognised as this visitor's own */
   eid?: string
+  /** not shown before this time (ms): another visitor's stick still in their hands */
+  plantAt?: number
 }
 
 export interface Offering {
