@@ -354,13 +354,18 @@ interface Props {
   fallback?: ReactNode
   /** colour multiplied into the clothing material (the mesh named "shirt"), e.g. a visitor's robe colour online */
   tint?: string
+  /**
+   * called every frame once the pose is final (after the clip, bend and nod): place props by the bones, e.g.
+   * a broom between the hands. `model` is the skinned model (bones by name: model.getObjectByName(...)).
+   */
+  onPose?: (model: THREE.Object3D) => void
 }
 
 /** A skinned character driven by an AnimationMixer, cross-fading between states. Suspends while loading. */
-export function AnimatedCharacter({ spec, getState, fallback = null, tint }: Props) {
+export function AnimatedCharacter({ spec, getState, fallback = null, tint, onPose }: Props) {
   const gl = useThree((s) => s.gl)
   const asset = use(useMemo(() => loadCharacter(spec, gl), [spec, gl]))
-  return asset ? <SkinnedCharacter spec={spec} asset={asset} getState={getState} tint={tint} /> : fallback
+  return asset ? <SkinnedCharacter spec={spec} asset={asset} getState={getState} tint={tint} onPose={onPose} /> : fallback
 }
 
 /** Tinted copies of a clothing material, shared by all characters wearing the same colour (textures stay shared). */
@@ -379,7 +384,7 @@ function tintedMaterial(m: THREE.Material, tint: string) {
 /** Model height (bounding box of the bind pose), measured once per loaded model. */
 const heights = new WeakMap<THREE.Object3D, number>()
 
-function SkinnedCharacter({ spec, asset, getState, tint }: { spec: CharacterSpec; asset: Asset; getState: () => CharacterState; tint?: string }) {
+function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: CharacterSpec; asset: Asset; getState: () => CharacterState; tint?: string; onPose?: (model: THREE.Object3D) => void }) {
   const { object, scale } = useMemo(() => {
     // SkeletonUtils.clone shares geometry, materials and textures; only the bones are new
     const object = cloneSkinned(asset.scene)
@@ -460,6 +465,7 @@ function SkinnedCharacter({ spec, asset, getState, tint }: { spec: CharacterSpec
       if (bend) addPitch(object, pitchBones.bend, bend)
       if (nod) addPitch(object, pitchBones.nod, nod)
     }
+    onPose?.(object)
   })
 
   return (

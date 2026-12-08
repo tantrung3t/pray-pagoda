@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Monk, newRig, type MonkRig } from './Monk'
@@ -10,6 +10,7 @@ import { dynamicObstacles } from '../../lib/navigation'
 import { player } from '../../lib/player'
 import { findPath } from '../../lib/pathfinding'
 import { AnimatedCharacter, CharacterBoundary, loadManifest, type CharacterSpec, type CharacterState } from '../character/AnimatedCharacter'
+import { gripPoint, setWorldBasis } from '../character/handGrips'
 
 const NOVICE_SCALE = 0.68
 
@@ -132,6 +133,8 @@ function useTalk(id: NpcId, lines: string[]) {
     until.current = performance.now() + TALK_MS
   }
   const isTalking = () => performance.now() < until.current
+  /** seconds since the current line started */
+  const talkTime = () => (performance.now() - (until.current - TALK_MS)) / 1000
   // the bubble closes on the same clock as the talking pose (a timer could drift from the frame clock)
   useFrame(() => {
     if (text !== null && !isTalking()) setText(null)
@@ -146,7 +149,7 @@ function useTalk(id: NpcId, lines: string[]) {
     onPointerOver: () => (document.body.style.cursor = 'pointer'),
     onPointerOut: () => (document.body.style.cursor = ''),
   }
-  return { text, talk, isTalking, close: () => setText(null), hover }
+  return { text, talk, isTalking, talkTime, close: () => setText(null), hover }
 }
 
 const turnTowards = (current: number, target: number, k: number) => {
@@ -248,8 +251,50 @@ function politeStep(w: Walker, r: number, stopX: number, stopZ: number, speed: n
 }
 
 /* ------------------------------------------------------------------ */
+/* The novices: the chibi "chú tiểu" model when the manifest has one    */
+/* (public/characters/novice_chibi.glb), else the procedural figure.  */
+/* ------------------------------------------------------------------ */
+
+/** The `novice` entry of the character manifest, once loaded (undefined without one). */
+function useNoviceSpec() {
+  const [spec, setSpec] = useState<CharacterSpec | undefined>()
+  useEffect(() => {
+    loadManifest().then((m) => setSpec(m.novice))
+  }, [])
+  return spec
+}
+
+/** The skinned novice, with the procedural `figure` while it loads, without a model, and if it fails. */
+function NoviceBody({ spec, getState, onPose, figure }: { spec?: CharacterSpec; getState: () => CharacterState; onPose: (model: THREE.Object3D) => void; figure: ReactNode }) {
+  if (!spec) return figure
+  return (
+    <CharacterBoundary fallback={figure}>
+      <Suspense fallback={figure}>
+        <AnimatedCharacter spec={spec} getState={getState} fallback={figure} onPose={onPose} />
+      </Suspense>
+    </CharacterBoundary>
+  )
+}
+
+/** ms after its last pose during which the skinned novice counts as shown (else the procedural one is) */
+const POSED_RECENTLY = 250
+const UP = new THREE.Vector3(0, 1, 0)
+const _gu = new THREE.Vector3()
+const _gl = new THREE.Vector3()
+const _x = new THREE.Vector3()
+const _y = new THREE.Vector3()
+const _z = new THREE.Vector3()
+const _m = new THREE.Matrix4()
+
+/* ------------------------------------------------------------------ */
 /* Novice sweeping banyan leaves with a bamboo broom                   */
 /* ------------------------------------------------------------------ */
+
+/** ground speed (m/s) of the skinned novice's sweeping shuffle (novice_chibi.glb#sweep) */
+const SWEEP_SPEED = 0.23
+/** upper grip to the bottom of the bristles (m), as in the baked sweep and hold clips */
+const BROOM_LEN = 0.74
+const BRISTLES = new THREE.MeshStandardMaterial({ color: '#b89a55', roughness: 1, side: THREE.DoubleSide })
 
 function sweepRoute() {
   const pts: [number, number][] = []
@@ -268,18 +313,56 @@ function Sweeper() {
   const rig = useMemo(newRig, [])
   const route = useMemo(sweepRoute, [])
   const st = useRef({ i: 0, x: route[0][0], z: route[0][1], yaw: Math.PI / 2, phase: 0, prev: new THREE.Vector3(), has: false, detour: [] as Walker['detour'], wait: 0 })
-  const { text, talk, isTalking, close, hover } = useTalk('sweeper', [
+  const { text, talk, isTalking, talkTime, close, hover } = useTalk('sweeper', [
     'A Di Đà Phật! Con chào thí chủ.',
     'Lá rụng về cội. Quét lá cũng là quét lòng mình đó ạ.',
     'Quét xong lá lại rơi… nên con cứ quét thôi.',
     'Thí chủ ghé gốc đa ngồi nghỉ cho mát nha.',
   ])
+  // skinned novice: its broom is drawn through the two hands' grips (see onPose)
+  const spec = useNoviceSpec()
+  const anim = useRef<CharacterState>({ state: 'idle' })
+  const getState = useMemo(() => () => anim.current, [])
+  const skBroom = useRef<THREE.Group>(null)
+  const skTip = useMemo(() => new THREE.Vector3(), [])
+  const skDir = useMemo(() => new THREE.Vector3(0, -1, 0), [])
+  const posedAt = useRef(-Infinity)
+  const onPose = useMemo(
+    () => (model: THREE.Object3D) => {
+      const b = skBroom.current
+      if (!b || !gripPoint(model, 'Left', _gu) || !gripPoint(model, 'Right', _gl)) return
+      // the handle runs from the upper (left) grip through the lower (right) one; the fan spreads sideways
+      const down = _z.copy(_gl).sub(_gu).normalize()
+      // eased, so that the handle does not flick round while the clips blend and the grips cross
+      const now = performance.now()
+      const dt = (now - posedAt.current) / 1000
+      if (dt < 0.25) down.lerpVectors(skDir, down, 1 - Math.exp(-dt * 12)).normalize()
+      // never pointing up: at least 17 degrees below level
+      if (down.y > -0.3) {
+        const h = Math.hypot(down.x, down.z)
+        if (h < 1e-4) down.set(0, -1, 0)
+        else down.set((down.x / h) * 0.954, -0.3, (down.z / h) * 0.954)
+      }
+      skDir.copy(down)
+      _y.copy(down).negate()
+      _x.crossVectors(_y, UP)
+      if (_x.lengthSq() < 1e-6) _x.set(1, 0, 0)
+      _x.normalize()
+      _z.crossVectors(_x, _y)
+      skTip.copy(_gu).addScaledVector(_y, -BROOM_LEN)
+      setWorldBasis(b, _x, _y, _z, _gu)
+      posedAt.current = now
+    },
+    [skTip, skDir],
+  )
 
   useFrame(({ clock }, dt) => {
     const s = st.current
     const g = root.current
     if (!g) return
     const t = clock.elapsedTime
+    const skinned = performance.now() - posedAt.current < POSED_RECENTLY
+    if (skBroom.current) skBroom.current.visible = skinned
     const talking = isTalking()
     let still = talking // not walking: talking, or waiting for the visitor
     if (talking) {
@@ -287,7 +370,7 @@ function Sweeper() {
       s.yaw = turnTowards(s.yaw, Math.atan2(tmpV.x - s.x, tmpV.z - s.z), Math.min(1, dt * 4))
     } else {
       const [tx, tz] = route[s.i]
-      const step = politeStep(s, 0.3, tx, tz, 0.28, dt)
+      const step = politeStep(s, 0.3, tx, tz, skinned ? SWEEP_SPEED : 0.28, dt)
       if (step.state === 'arrived') s.i = (s.i + 1) % route.length
       else if (step.state === 'walking') {
         s.yaw = turnTowards(s.yaw, Math.atan2(step.dx, step.dz), Math.min(1, dt * 3))
@@ -298,45 +381,54 @@ function Sweeper() {
     g.rotation.y = s.yaw
     npcPositions.sweeper.set(s.x, 0, s.z)
     dynamicObstacles.set('sweeper', { x: s.x, z: s.z, r: 0.3 })
-    animateWalk(rig, s.phase, still ? 0 : 1)
 
-    // broom: a pulling stroke on the ground, then lifted back
+    // skinned: sweeping shuffle, or standing with the broom upright; greets with a little bow
+    const since = talkTime()
+    const bow = talking && since < 1.6 ? Math.sin((since / 1.6) * Math.PI) : 0
+    anim.current = still ? { state: 'idle', bend: bow * 0.4, nod: bow * 0.25 } : { state: 'sweep' }
+
+    // procedural figure: broom pulled on the ground, then lifted back
+    animateWalk(rig, s.phase, still ? 0 : 1)
     const cyc = (t * 0.55) % 1
-    const stroke = cyc < 0.6
-    const k = stroke ? cyc / 0.6 : 1 - (cyc - 0.6) / 0.4
+    const k = cyc < 0.6 ? cyc / 0.6 : 1 - (cyc - 0.6) / 0.4
     const swing = still ? 0 : 0.75 - k * 1.5
     if (broom.current) {
       broom.current.rotation.y = swing
-      broom.current.position.y = stroke || still ? 0 : 0.08
+      broom.current.position.y = cyc < 0.6 || still ? 0 : 0.08
     }
     if (rig.armL) rig.armL.rotation.set(-0.95, swing * 0.5, 0.25)
     if (rig.armR) rig.armR.rotation.set(-0.75, swing * 0.5, -0.2)
     if (rig.body) rig.body.rotation.y = swing * 0.2
 
-    // push leaves touched by the broom head during the stroke
-    if (head.current) {
+    // push leaves touched by the broom while its bristles are on the ground
+    let touching = false
+    if (skinned) {
+      tmpV.copy(skTip)
+      touching = tmpV.y - g.position.y < 0.05
+    } else if (head.current) {
       head.current.getWorldPosition(tmpV)
-      if (s.has && stroke && !still) {
-        const vx = (tmpV.x - s.prev.x) / Math.max(dt, 1e-3)
-        const vz = (tmpV.z - s.prev.z) / Math.max(dt, 1e-3)
-        for (const l of leaves) {
-          if (l.fallStart >= 0) continue
-          const dx = l.x - tmpV.x
-          const dz = l.z - tmpV.z
-          if (dx * dx + dz * dz < 0.2) {
-            l.x += vx * dt * 0.9
-            l.z += vz * dt * 0.9
-            l.rot += dt * 3
-          }
+      touching = cyc < 0.6
+    } else return
+    if (s.has && touching && !still) {
+      const vx = (tmpV.x - s.prev.x) / Math.max(dt, 1e-3)
+      const vz = (tmpV.z - s.prev.z) / Math.max(dt, 1e-3)
+      for (const l of leaves) {
+        if (l.fallStart >= 0) continue
+        const dx = l.x - tmpV.x
+        const dz = l.z - tmpV.z
+        if (dx * dx + dz * dz < 0.2) {
+          l.x += vx * dt * 0.9
+          l.z += vz * dt * 0.9
+          l.rot += dt * 3
         }
       }
-      s.prev.copy(tmpV)
-      s.has = true
     }
+    s.prev.copy(tmpV)
+    s.has = true
   })
 
-  return (
-    <group ref={root} scale={NOVICE_SCALE} onClick={talk} {...hover}>
+  const figure = (
+    <group scale={NOVICE_SCALE}>
       <Monk kind="novice" rig={rig}>
         {/* bamboo broom held in both hands, pivoting at the hands */}
         <group ref={broom} position={[0, 0, 0]}>
@@ -345,16 +437,30 @@ function Sweeper() {
               <cylinderGeometry args={[0.018, 0.022, 1.16, 6]} />
             </mesh>
             <group position={[0, -1.16, 0]} rotation={[0.75, 0, 0]}>
-              <mesh position={[0, 0.12, 0.02]} scale={[1.5, 1, 0.25]}>
+              <mesh position={[0, 0.12, 0.02]} scale={[1.5, 1, 0.25]} material={BRISTLES}>
                 <coneGeometry args={[0.22, 0.35, 10, 1, true]} />
-                <meshStandardMaterial color="#b89a55" roughness={1} side={THREE.DoubleSide} />
               </mesh>
               <object3D ref={head} position={[0, 0, 0.05]} />
             </group>
           </group>
         </group>
       </Monk>
-      <SpeechBubble text={text} position={[0, 2.25, 0]} onClose={close} />
+    </group>
+  )
+
+  return (
+    <group ref={root} onClick={talk} {...hover}>
+      <NoviceBody spec={spec} getState={getState} onPose={onPose} figure={figure} />
+      {/* the skinned novice's broom: origin at the upper grip, the handle down -y to the bristles */}
+      <group ref={skBroom} visible={false}>
+        <mesh position={[0, -0.27, 0]} material={M.wood}>
+          <cylinderGeometry args={[0.011, 0.013, 0.74, 6]} />
+        </mesh>
+        <mesh position={[0, -BROOM_LEN + 0.1, 0]} scale={[1.45, 1, 0.32]} material={BRISTLES}>
+          <coneGeometry args={[0.12, 0.2, 10, 1, true]} />
+        </mesh>
+      </group>
+      <SpeechBubble text={text} position={[0, 1.55, 0]} onClose={close} />
     </group>
   )
 }
@@ -485,10 +591,39 @@ function Abbot() {
 /* Novice sitting under the banyan, reading a sutra book               */
 /* ------------------------------------------------------------------ */
 
+/** The open sutra book; `page` turns now and then. */
+function Book({ page }: { page: React.Ref<THREE.Group> }) {
+  return (
+    <>
+      {[-1, 1].map((s) => (
+        <group key={s} rotation={[0, 0, s * 0.2]}>
+          <mesh position={[s * 0.1, 0, 0]}>
+            <boxGeometry args={[0.2, 0.012, 0.26]} />
+            <meshStandardMaterial color="#f3ead2" roughness={0.9} />
+          </mesh>
+          <mesh position={[s * 0.1, -0.01, 0]}>
+            <boxGeometry args={[0.21, 0.008, 0.27]} />
+            <meshStandardMaterial color="#7a2a1c" />
+          </mesh>
+        </group>
+      ))}
+      <group ref={page}>
+        <mesh position={[0.1, 0.012, 0]}>
+          <boxGeometry args={[0.2, 0.004, 0.25]} />
+          <meshStandardMaterial color="#fbf4e2" side={THREE.DoubleSide} />
+        </mesh>
+      </group>
+    </>
+  )
+}
+
+/** the book's page faces up and back towards the reader's face (in the reader's frame, facing +z) */
+const BOOK_NORMAL = new THREE.Vector3(0, 0.76, -0.65).normalize()
 
 function Reader() {
   const rig = useMemo(newRig, [])
   const page = useRef<THREE.Group>(null)
+  const skPage = useRef<THREE.Group>(null)
   const nextFlip = useRef(6)
   const { text, talk, isTalking, close, hover } = useTalk('reader', [
     'Con đang học kinh, thí chủ ạ.',
@@ -496,12 +631,41 @@ function Reader() {
     'Dưới gốc đa mát lắm, thí chủ ngồi nghỉ chút nhé.',
     'Sư phụ dặn: đọc chậm mà hiểu, hơn đọc nhanh mà quên.',
   ])
+  // skinned novice: sits cross-legged with the book between his hands (see onPose)
+  const spec = useNoviceSpec()
+  const anim = useRef<CharacterState>({ state: 'read' })
+  const getState = useMemo(() => () => anim.current, [])
+  const skBook = useRef<THREE.Group>(null)
+  const posedAt = useRef(-Infinity)
+  const nod = useRef(0.3)
+  const onPose = useMemo(
+    () => (model: THREE.Object3D) => {
+      const b = skBook.current
+      const parent = b?.parent
+      if (!b || !parent || !gripPoint(model, 'Left', _gu) || !gripPoint(model, 'Right', _gl)) return
+      // in the reader's frame: across from the right hand to the left, tilted towards his face
+      parent.worldToLocal(_gu)
+      parent.worldToLocal(_gl)
+      _x.copy(_gu).sub(_gl).normalize()
+      _y.copy(BOOK_NORMAL).addScaledVector(_x, -BOOK_NORMAL.dot(_x)).normalize()
+      _z.crossVectors(_x, _y)
+      _m.makeBasis(_x, _y, _z).setPosition(_gu.add(_gl).multiplyScalar(0.5).addScaledVector(_y, 0.012))
+      _m.decompose(b.position, b.quaternion, b.scale)
+      b.scale.setScalar(0.72)
+      posedAt.current = performance.now()
+    },
+    [],
+  )
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
     const talking = isTalking()
+    const skinned = performance.now() - posedAt.current < POSED_RECENTLY
+    if (skBook.current) skBook.current.visible = skinned
+    // reads with a slight nod, now and then looks up at the courtyard
+    const lookUp = talking || Math.sin(t * 0.13) > 0.85
+    nod.current = THREE.MathUtils.lerp(nod.current, lookUp ? -0.12 : 0.3 + Math.sin(t * 1.3) * 0.04, 0.05)
+    anim.current = { state: 'read', nod: nod.current }
     if (rig.head) {
-      // reads with a slight nod, now and then looks up at the courtyard
-      const lookUp = talking || Math.sin(t * 0.13) > 0.85
       rig.head.rotation.x = THREE.MathUtils.lerp(rig.head.rotation.x, lookUp ? -0.05 : 0.38 + Math.sin(t * 1.3) * 0.04, 0.05)
       rig.head.rotation.y = THREE.MathUtils.lerp(rig.head.rotation.y, lookUp ? 0.35 : 0, 0.04)
     }
@@ -509,44 +673,36 @@ function Reader() {
     if (rig.armL) rig.armL.rotation.set(-1.05, 0, 0.45)
     if (rig.armR) rig.armR.rotation.set(-1.05, 0, -0.45)
     // turn a page every few seconds
-    if (page.current) {
-      if (t > nextFlip.current + 0.8) nextFlip.current = t + 6 + Math.random() * 6
-      const k = THREE.MathUtils.clamp((t - nextFlip.current) / 0.8, 0, 1)
-      page.current.rotation.z = -0.2 - k * (Math.PI - 0.4)
-      page.current.visible = k > 0 && k < 1
+    if (t > nextFlip.current + 0.8) nextFlip.current = t + 6 + Math.random() * 6
+    const k = THREE.MathUtils.clamp((t - nextFlip.current) / 0.8, 0, 1)
+    for (const p of [page.current, skPage.current]) {
+      if (!p) continue
+      p.rotation.z = -0.2 - k * (Math.PI - 0.4)
+      p.visible = k > 0 && k < 1
     }
   })
-  return (
-    <group position={READER_POS} rotation={[0, Math.PI / 2 - 0.25, 0]} scale={NOVICE_SCALE} onClick={talk} {...hover}>
+  const figure = (
+    <group scale={NOVICE_SCALE}>
       <Monk kind="novice" sitting rig={rig}>
         {/* open book on the lap */}
         <group position={[0, 0.5, 0.36]} rotation={[-0.7, 0, 0]}>
-          {[-1, 1].map((s) => (
-            <group key={s} rotation={[0, 0, s * 0.2]}>
-              <mesh position={[s * 0.1, 0, 0]}>
-                <boxGeometry args={[0.2, 0.012, 0.26]} />
-                <meshStandardMaterial color="#f3ead2" roughness={0.9} />
-              </mesh>
-              <mesh position={[s * 0.1, -0.01, 0]}>
-                <boxGeometry args={[0.21, 0.008, 0.27]} />
-                <meshStandardMaterial color="#7a2a1c" />
-              </mesh>
-            </group>
-          ))}
-          <group ref={page}>
-            <mesh position={[0.1, 0.012, 0]}>
-              <boxGeometry args={[0.2, 0.004, 0.25]} />
-              <meshStandardMaterial color="#fbf4e2" side={THREE.DoubleSide} />
-            </mesh>
-          </group>
+          <Book page={page} />
         </group>
       </Monk>
+    </group>
+  )
+  return (
+    <group position={READER_POS} rotation={[0, Math.PI / 2 - 0.25, 0]} onClick={talk} {...hover}>
+      <NoviceBody spec={spec} getState={getState} onPose={onPose} figure={figure} />
+      <group ref={skBook} visible={false}>
+        <Book page={skPage} />
+      </group>
       {/* straw mat */}
-      <mesh position={[0, 0.012, 0.05]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[1.1, 0.9]} />
+      <mesh position={[0, 0.012, 0.03]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[0.75, 0.62]} />
         <meshStandardMaterial color="#b8a06a" roughness={1} />
       </mesh>
-      <SpeechBubble text={text} position={[0, 1.75, 0]} onClose={close} />
+      <SpeechBubble text={text} position={[0, 1.15, 0]} onClose={close} />
     </group>
   )
 }

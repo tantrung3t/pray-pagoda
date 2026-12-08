@@ -57,5 +57,18 @@
       "toss": "throwing.fbx",
       "talk": "talking.fbx"
     }
+  },
+  "novice": {
+    "model": "novice_chibi.glb",
+    "height": 1.18,
+    "walkSpeed": 0.9,
+    "toon": true,
+    "animations": {
+      "idle": "idle.fbx+arms:novice_chibi.glb#hold@0",
+      "walk": "walking.fbx",
+      "sweep": "novice_chibi.glb#sweep",
+      "read": "sitting.fbx+arms:novice_chibi.glb#read@0",
+      "sit": "sitting.fbx"
+    }
   }
 }

@@ -159,6 +159,35 @@ Models:
   - `walkSpeed` 1.54 m/s (measured on the planted foot, as for the male visitor), so the walk clip plays at
     1.49x at the player's 2.3 m/s; `eye` 1.35 m is where the camera looks;
   - about 19.3k triangles, 0.14 MB (WebP, quantization, meshopt).
+- **Novices** (`novice_chibi.glb`, manifest key `novice`; the NPCs "Chú tiểu quét lá", the sweeper, and
+  "Chú tiểu đọc kinh", the reader): a child novice monk (*chú tiểu*) in the chibi player's style, built the
+  same way (headless Blender, scripts outside the repository: an SDF sculpt polygonised with marching cubes,
+  QuadriFlow, every part turned outward, a neck opening cut only around the neck, sleeves as closed tubes
+  of the robe, weights as smooth functions of position shared by every layer):
+  - 1.18 m tall with a big round shaved head (about 0.33 m; a faint cool tint on the scalp in vertex colour)
+    and a small tuft of hair (*chỏm*) at the front of the crown, larger ears, the player's painted face with
+    slightly bigger eyes, an open little smile and rosy cheeks;
+  - a grey-brown short robe (*áo vạt khách*, `#8a7a68`) to the knee with long bell sleeves and the crossed
+    collar, loose grey trousers open at the ankle, bare feet in sandals (sole and two straps); the skirt
+    follows the thigh on each side and the trousers under it carry the skirt's weights;
+  - the same 65 `mixamorig:*` bones with the joints moved to these proportions (rest orientations kept), so
+    the shared clips retarget as on the others; `walkSpeed` 0.90 m/s (planted foot);
+  - three clips of its own, baked into the GLB: `sweep` (1.83 s loop: the legs of `walking.fbx` at half
+    amplitude and slowed to one sweeping stroke per cycle, about 0.23 m/s, bent forward, the broom's
+    bristles brushed over the ground from his left to his right and lifted back), `hold` (one pose: the
+    broom held upright before him) and `read` (one pose: an open book held on the lap while sitting
+    cross-legged). The arms are placed by an analytic two-bone IK so that the grip points (halfway between
+    `Hand` and `HandMiddle1`) lie on the broom handle or the book's edges; the mitten tips curl round the
+    handle. The manifest uses `idle: idle.fbx+arms:novice_chibi.glb#hold@0` (the sweeper standing or
+    talking, with a little bow when he greets), `sweep: novice_chibi.glb#sweep` and
+    `read: sitting.fbx+arms:novice_chibi.glb#read@0` (the reader; the game nods his head to read and
+    raises it to talk);
+  - the props are drawn by the game from the pose every frame (`onPose` of `AnimatedCharacter`,
+    `src/scene/character/handGrips.ts`): the broom through both grips (0.74 m from the upper grip to the
+    bottom of the bristles; its direction eased and never above 17 degrees below level, so it does not flick
+    round while the clips blend; leaves are pushed while the bristles are on the ground), the book between them;
+  - `toon: true`; about 13.4k triangles, 0.25 MB. The speech bubble sits at 1.55 m (sweeper) and 1.15 m
+    (reader). Without the model (or while it loads) the procedural novice figure is used.
 - **Choosing the visitor**: `visitor_<model>` is used, else a generic `visitor` entry, else another
   model; without any, the procedural figure stays. The procedural figure is also shown while the model
   loads and if it fails.
