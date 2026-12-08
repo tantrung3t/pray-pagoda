@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useGLTF } from '@react-three/drei'
 import { useThree, type ThreeElements } from '@react-three/fiber'
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { studioEnvironment } from './studioEnv'
 import { assetUrl } from '../../lib/assetUrl'
 
 const URL = assetUrl('models/buddha.glb')
@@ -20,9 +20,7 @@ export function BuddhaModel({ height = 1.8, ...props }: { height?: number } & Th
     const box = new THREE.Box3().setFromObject(object)
     const size = box.getSize(new THREE.Vector3())
     // a small studio environment gives the bronze something to reflect even indoors
-    const pm = new THREE.PMREMGenerator(gl)
-    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture
-    pm.dispose()
+    const env = studioEnvironment(gl)
     object.traverse((o) => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return

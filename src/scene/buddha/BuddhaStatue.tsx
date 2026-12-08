@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useThree, type ThreeElements } from '@react-three/fiber'
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { studioEnvironment } from './studioEnv'
 
 /*
  * Seated Buddha in meditation, built procedurally after a classical stone statue:
@@ -618,12 +618,7 @@ function Halo({ pal, spec }: { pal: Palette; spec: VariantSpec }) {
 /** Shared PMREM environment so metals have something to reflect. */
 function useEnvMap() {
   const gl = useThree((s) => s.gl)
-  return useMemo(() => {
-    const pm = new THREE.PMREMGenerator(gl)
-    const tex = pm.fromScene(new RoomEnvironment(), 0.04).texture
-    pm.dispose()
-    return tex
-  }, [gl])
+  return studioEnvironment(gl)
 }
 
 export function BuddhaStatue({ variant = 'stone', throne = true, figure = true, ...props }: { variant?: StatueVariant; throne?: boolean; figure?: boolean } & ThreeElements['group']) {
