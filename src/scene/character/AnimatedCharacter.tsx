@@ -325,7 +325,10 @@ const _axis = new THREE.Vector3()
 
 /**
  * Tilts bones forward on top of the current animation: a rotation about the model's left-right axis
- * (+x, the model faces +z), shared out over the bones. Expects up-to-date world matrices.
+ * (+x, the model faces +z), shared out over the bones. Expects up-to-date world matrices. The tilt is
+ * applied to the bones' current rotation, so the caller must hand it the clip's pose every frame (see
+ * the restore in SkinnedCharacter's frame loop): the mixer leaves a bone untouched while its value does
+ * not change, e.g. a held single-frame pose, and the tilts would otherwise add up frame after frame.
  */
 function addPitch(root: THREE.Object3D, bones: [THREE.Bone, number][], angle: number) {
   root.getWorldQuaternion(_qRoot)
@@ -432,8 +435,14 @@ function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: Chara
       if ((o as THREE.Bone).isBone) byName.set(o.name.replace(/^mixamorig:?/, ''), o as THREE.Bone)
     })
     const pick = (list: [string, number][]) => list.flatMap(([n, w]): [THREE.Bone, number][] => (byName.has(n) ? [[byName.get(n)!, w]] : []))
-    return { bend: pick(BEND_BONES), nod: pick(NOD_BONES) }
+    const bend = pick(BEND_BONES)
+    const nod = pick(NOD_BONES)
+    // each tilted bone's rotation as the clip left it, saved before the tilt so the next frame can restore it
+    const clipPose = [...bend, ...nod].map(([bone]) => ({ bone, q: new THREE.Quaternion() }))
+    return { bend, nod, clipPose }
   }, [object])
+  /** the clipPose whose bones carry last frame's tilt (null: none); tied to it so a new model is never restored from an old one */
+  const tilted = useRef<typeof pitchBones.clipPose | null>(null)
   const current = useRef<AnimState | null>(null)
   useEffect(() => {
     // (re)start from scratch after mounting, e.g. after React StrictMode's test unmount
@@ -462,8 +471,17 @@ function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: Chara
     const walk = actions.walk
     const clipSpeed = spec.walkSpeed ?? WALK_CLIP_SPEED_PER_M * (spec.height ?? 1.65)
     if (walk) walk.timeScale = resolved === 'walk' ? THREE.MathUtils.clamp(speed / clipSpeed, 0.25, 2) : 1
+    // Undo last frame's bend and nod before the mixer runs. The mixer only writes a bone when its
+    // animated value changes, so a constant track (the single-frame sitting pose of the reading novice,
+    // a held arm pose) leaves the tilted rotation in place, and tilting it again would spin the bone.
+    if (tilted.current) {
+      for (const { bone, q } of tilted.current) bone.quaternion.copy(q)
+      tilted.current = null
+    }
     mixer.update(dt)
     if (bend || nod) {
+      for (const { bone, q } of pitchBones.clipPose) q.copy(bone.quaternion)
+      tilted.current = pitchBones.clipPose
       object.updateMatrixWorld(true)
       if (bend) addPitch(object, pitchBones.bend, bend)
       if (nod) addPitch(object, pitchBones.nod, nod)
