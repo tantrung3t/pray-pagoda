@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { M } from './materials'
@@ -19,30 +19,51 @@ export function Tree({ position, scale = 1, seed = 1, shadows = true }: { positi
   return <RealTree position={position} size={9 * scale} seed={seed} shadows={shadows} />
 }
 
-/** Bamboo clump. */
+const BAMBOO_STALK = new THREE.CylinderGeometry(0.04, 0.06, 1, 5)
+const BAMBOO_LEAVES = new THREE.IcosahedronGeometry(0.6, 0)
+const BAMBOO_MATERIAL = new THREE.MeshStandardMaterial({ color: '#7d9a3c', roughness: 0.6 })
+
+/** Bamboo clump: stalks and leaf tufts instanced (two draw calls per clump instead of two per stalk). */
 export function Bamboo({ position, count = 9, seed = 3 }: { position: [number, number, number]; count?: number; seed?: number }) {
-  const stalks = useMemo(() => {
+  const { stalks, leaves } = useMemo(() => {
     const r = rng(seed * 7919)
-    return Array.from({ length: count }, () => ({
-      x: (r() - 0.5) * 1.6,
-      z: (r() - 0.5) * 1.6,
-      h: 4.5 + r() * 3,
-      lean: (r() - 0.5) * 0.15,
-    }))
+    const stalks = new THREE.InstancedMesh(BAMBOO_STALK, BAMBOO_MATERIAL, count)
+    const leaves = new THREE.InstancedMesh(BAMBOO_LEAVES, M.leaf, count)
+    const base = new THREE.Object3D()
+    const part = new THREE.Object3D()
+    base.add(part)
+    for (let i = 0; i < count; i++) {
+      const x = (r() - 0.5) * 1.6
+      const z = (r() - 0.5) * 1.6
+      const h = 4.5 + r() * 3
+      const lean = (r() - 0.5) * 0.15
+      base.position.set(x, 0, z)
+      base.rotation.set(lean, 0, -lean)
+      part.position.set(0, h / 2, 0)
+      part.scale.set(1, h, 1)
+      base.updateMatrixWorld(true)
+      stalks.setMatrixAt(i, part.matrixWorld)
+      part.position.set(0, h - 0.4, 0)
+      part.scale.set(0.7, 1.4, 0.7)
+      base.updateMatrixWorld(true)
+      leaves.setMatrixAt(i, part.matrixWorld)
+    }
+    stalks.computeBoundingSphere()
+    leaves.computeBoundingSphere()
+    leaves.castShadow = true
+    return { stalks, leaves }
   }, [count, seed])
+  useEffect(
+    () => () => {
+      stalks.dispose()
+      leaves.dispose()
+    },
+    [stalks, leaves],
+  )
   return (
     <group position={position}>
-      {stalks.map((s, i) => (
-        <group key={i} position={[s.x, 0, s.z]} rotation={[s.lean, 0, -s.lean]}>
-          <mesh position={[0, s.h / 2, 0]}>
-            <cylinderGeometry args={[0.04, 0.06, s.h, 5]} />
-            <meshStandardMaterial color="#7d9a3c" roughness={0.6} />
-          </mesh>
-          <mesh position={[0, s.h - 0.4, 0]} scale={[0.7, 1.4, 0.7]} material={M.leaf} castShadow>
-            <icosahedronGeometry args={[0.6, 0]} />
-          </mesh>
-        </group>
-      ))}
+      <primitive object={stalks} />
+      <primitive object={leaves} />
     </group>
   )
 }

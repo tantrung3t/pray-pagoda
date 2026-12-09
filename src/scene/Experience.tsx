@@ -29,7 +29,7 @@ import { River, WaterSound } from './River'
 import { WishTree } from './WishTree'
 import { Npcs } from './npc/Npcs'
 import { StaticMerge } from './StaticMerge'
-import { Undergrowth, type ModelName } from './Vegetation'
+import { TreeGrove, Undergrowth, type ModelName } from './Vegetation'
 import { POND, STONE_LANTERNS } from '../lib/layout'
 import { LampLights } from './LampLights'
 import { Ground } from './Ground'
@@ -44,6 +44,7 @@ import { AntiAliasing, FinalGuard, PostProbe } from './postSafety'
 import { HdrProbe } from './HdrProbe'
 import { DIAG } from '../lib/diagnostics'
 
+// trees outside the walls: no shadows, drawn instanced (see TreeGrove)
 const OUTER_TREES: [number, number, number, number][] = [
   // x, z, scale, seed
   [-26, -18, 1.4, 1], [-28, -4, 1.2, 2], [-25, 9, 1.5, 3], [-30, 20, 1.3, 4],
@@ -54,6 +55,8 @@ const OUTER_TREES: [number, number, number, number][] = [
   // along the river banks
   [-12, 46, 1.3, 20], [14, 46.5, 1.2, 24], [-22, 68, 1.6, 25], [10, 68, 1.5, 26], [33, 66, 1.7, 27], [-40, 64, 1.5, 28],
 ]
+// a Tree of `scale` 1 is about 9 m tall
+const GROVE = OUTER_TREES.map(([x, z, s, seed]) => ({ position: [x, 0, z] as [number, number, number], size: 9 * s, seed }))
 
 /** Shrubs and ferns: along the walls, beside the main hall, around the pond and under the banyan. */
 const UNDERGROWTH: { name: ModelName; x: number; z: number; s: number }[] = (() => {
@@ -129,9 +132,7 @@ export function Experience() {
       {/* trees in the back corners of the courtyard */}
       <Tree position={[7.5, 0, -18]} scale={1.05} seed={22} dark />
       <Tree position={[-9, 0, -18]} scale={1.1} seed={23} />
-      {OUTER_TREES.map(([x, z, s, seed]) => (
-        <Tree key={seed} position={[x, 0, z]} scale={s} seed={seed} shadows={false} />
-      ))}
+      <TreeGrove trees={GROVE} />
       <Bamboo position={[-17.5, 0, -21]} count={11} seed={1} />
       <Bamboo position={[17.5, 0, -21]} count={10} seed={2} />
       <Bamboo position={[-17.5, 0, 14]} count={8} seed={3} />

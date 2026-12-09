@@ -215,10 +215,15 @@ down (high, which has a fixed resolution, steps down at once).
 | --- | --- | --- | --- |
 | Pixel ratio | up to 1.75 | 1.5, adaptive down to 1 | 1.25, adaptive down to 0.85 |
 | Shadow map | 4096 | 2048 | 1024 |
+| Shrubs and ferns cast shadows | yes | no | no |
 | Ambient occlusion (N8AO) | full resolution | half resolution, light denoise | off |
 | Bloom | yes | yes | no |
 | Lamp point lights | 8 | 4 | 3 |
+| Tree LOD1 / LOD2 from | 30 / 60 m | 24 / 45 m | 18 / 34 m |
 | Clear-coat ripples on the water | yes | yes | no |
+
+Trees outside the walls, all shrubs and ferns and the bamboo are instanced (a few draw calls instead of one per
+plant); the trees' lighter LODs share the full model's materials and leaf atlas.
 
 ## Rendering diagnostics
 
