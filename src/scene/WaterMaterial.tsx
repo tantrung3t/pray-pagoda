@@ -1,8 +1,10 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { world } from '../lib/world'
 import { assetUrl } from '../lib/assetUrl'
+import { useStore } from '../store'
+import { QUALITY } from '../lib/quality'
 
 const normals = new THREE.TextureLoader().load(assetUrl('textures/waternormals.jpg'))
 normals.wrapS = normals.wrapT = THREE.RepeatWrapping
@@ -26,6 +28,8 @@ export function WaterMaterial({
   deep?: string
   repeat?: number
 }) {
+  // the clear-coat layer (a second specular lobe with its own ripples) is left out on low quality
+  const clearcoat = QUALITY[useStore((s) => s.quality)].waterClearcoat
   const mat = useMemo(() => {
     const m = new THREE.MeshPhysicalMaterial({
       color: deep,
@@ -36,7 +40,7 @@ export function WaterMaterial({
       envMapIntensity: 0.9,
       normalMap: normals,
       normalScale: new THREE.Vector2(0.35, 0.35),
-      clearcoat: 1,
+      clearcoat: clearcoat ? 1 : 0,
       clearcoatRoughness: 0.05,
       clearcoatNormalMap: normals.clone(),
       clearcoatNormalScale: new THREE.Vector2(0.25, 0.25),
@@ -49,7 +53,8 @@ export function WaterMaterial({
     m.normalMap.needsUpdate = true
     m.clearcoatNormalMap!.needsUpdate = true
     return m
-  }, [deep, opacity, repeat])
+  }, [deep, opacity, repeat, clearcoat])
+  useEffect(() => () => mat.dispose(), [mat])
   const base = useMemo(() => new THREE.Color(deep), [deep])
   useFrame((_, dt) => {
     const a = mat.normalMap!.offset

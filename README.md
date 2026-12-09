@@ -41,7 +41,7 @@ Workers Free plan offers. `wrangler` is a devDependency, so `npx wrangler deploy
 - **Monks (NPCs)**: a novice sweeping fallen banyan leaves with a bamboo broom (the leaves really get pushed around and keep falling), the abbot walking the courtyard with prayer beads and bowing before the main hall, and a novice reading a sutra under the old banyan tree. Click any of them for a short word.
 - **Sutra chanting**: Heart Sutra (Sino-Vietnamese transliteration), words highlight in time with the wooden fish, adjustable tempo.
 - **Day/night cycle**: follows the real clock or a chosen preset (dawn, day, dusk, night). Stars, moon, glowing lanterns and fireflies at night; lotus flowers open in the morning and close in the evening.
-- **Night lighting**: the lamps are lit from dusk. Warm point lights (8 on high quality, 6 on medium, 3 on low; never shadow-casting) are shared by the lamps nearest the view and fade between them, so the light count, and with it every shader, stays fixed; every lamp also paints a soft pool of light on the ground at no lighting cost. Cool moonlight fills the rest. The lamp brightness can be adjusted in ⚙️ ("Độ sáng đèn").
+- **Night lighting**: the lamps are lit from dusk. Warm point lights (8 on high quality, 4 on medium, 3 on low; never shadow-casting) are shared by the lamps nearest the view and fade between them, so the light count, and with it every shader, stays fixed; every lamp also paints a soft pool of light on the ground at no lighting cost. Cool moonlight fills the rest. The lamp brightness can be adjusted in ⚙️ ("Độ sáng đèn").
 - **Lunar calendar**: lunar date, sexagenary year, full moon / new moon and festivals (Buddha's Birthday, Vu Lan...).
 - **Audio**: bell, wooden fish, wind, birds by day, crickets by night, flowing water near the pond and river, and generative meditation music (zither, bamboo flute, singing bowls), all synthesized with Web Audio (no audio files).
 
@@ -204,6 +204,22 @@ Every message a client sends wakes its room and counts towards the Durable Objec
 walking player sends ~8 messages per second, an idle one none, and pings are answered without waking the
 room. Check the current Free plan limits in the Cloudflare dashboard if rooms are busy for many hours a day.
 
+## Graphics quality
+
+Three presets (⚙️ → "Chất lượng đồ hoạ", `src/lib/quality.ts`). Computers start on high, phones and
+tablets on medium. If the frame rate stays below ~40 fps, medium and low first lower their rendering
+resolution step by step (within their pixel-ratio range); once it is at its floor the preset steps
+down (high, which has a fixed resolution, steps down at once).
+
+| | High | Medium | Low |
+| --- | --- | --- | --- |
+| Pixel ratio | up to 1.75 | 1.5, adaptive down to 1 | 1.25, adaptive down to 0.85 |
+| Shadow map | 4096 | 2048 | 1024 |
+| Ambient occlusion (N8AO) | full resolution | half resolution, light denoise | off |
+| Bloom | yes | yes | no |
+| Lamp point lights | 8 | 4 | 3 |
+| Clear-coat ripples on the water | yes | yes | no |
+
 ## Rendering diagnostics
 
 URL switches for narrowing down a rendering problem on a particular device without a new build
@@ -233,6 +249,8 @@ URL switches for narrowing down a rendering problem on a particular device witho
 | `?smaazero` | forces SMAA's blending weights to zero (0/0 in the original blend); with `?debug=post&aa=smaa-raw` the edges turn magenta, with the default guarded SMAA nothing does |
 | `?debug=env` | lit surfaces show only their environment (sky) reflection |
 | `?debug=direct` | lit surfaces show only their direct light (sun or moon, lamps) |
+| `?quality=high\|medium\|low` | pins the graphics quality preset for this visit: the stored choice is ignored, and neither the adaptive resolution nor the automatic step-down is active |
+| `?stats` | exposes `window.__three = { gl, scene, camera }` for automated measurements (`gl.info`, scene traversal) |
 
 Every shader output passes through a guard (`src/scene/shaderSafety.ts`) that turns NaN/Inf and
 negative values into 0 before the final sRGB encoding. NaN/Inf are recognised by their bit pattern

@@ -35,6 +35,11 @@
 //                                       combine with ?debug=post and ?aa=smaa-raw for the unguarded one)
 //   ?debug=env                          lit surfaces show only the environment (sky) reflection
 //   ?debug=direct                       lit surfaces show only the direct light (sun/moon, lamps)
+//   ?quality=high|medium|low            pin the graphics quality preset for this visit: the stored
+//                                       choice is ignored, and neither the adaptive resolution nor
+//                                       the automatic step-down is active
+//   ?stats                              expose window.__three = { gl, scene, camera } for automated
+//                                       measurements (renderer.info, scene traversal)
 //
 // With any of hot/env/direct, window.__hdrStats() and window.__envStats() measure the HDR image and
 // the environment map (see src/scene/HdrProbe.tsx).
@@ -50,6 +55,7 @@ const aoParam = params.get('ao')
 const debug = params.get('debug')
 const hotParam = Number(params.get('hot'))
 const aaParam = params.get('aa')
+const qualityParam = params.get('quality')
 
 export const DIAG = {
   /** post effects to leave out */
@@ -85,4 +91,8 @@ export const DIAG = {
   preEncode: debug === 'preencode',
   /** clamped grade effect and final guard in the post chain */
   postGuard: params.get('postguard') !== 'off',
+  /** quality preset pinned from the URL (null: the stored choice, stepped down automatically) */
+  quality: (qualityParam === 'high' || qualityParam === 'medium' || qualityParam === 'low' ? qualityParam : null) as 'high' | 'medium' | 'low' | null,
+  /** expose the renderer and scene on window.__three */
+  stats: params.has('stats'),
 }

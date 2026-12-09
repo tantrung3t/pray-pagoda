@@ -146,12 +146,14 @@ export function Experience() {
       {/* ambient occlusion, bloom on bright lights, filmic tone mapping, grading, guarded SMAA and a final guard */}
       <EffectComposer multisampling={0} key={`${quality}-${g.label}`}>
         {ao !== 'off' && !OFF.has('ao') ? (
+          // half resolution (medium quality, phones): 16 AO samples with a lighter denoise (4 samples
+          // per pass instead of 8), a quarter of the pixels of the full-resolution pass
           <N8AO
             halfRes={ao === 'half'}
             aoRadius={0.9}
             distanceFalloff={1}
             intensity={1.4}
-            quality={ao === 'full' ? 'high' : 'medium'}
+            quality={ao === 'full' ? 'high' : 'low'}
           />
         ) : (
           <></>
