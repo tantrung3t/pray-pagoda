@@ -421,4 +421,5 @@ The in-game list is in ⚙️ → **📜 Ghi công** (`src/ui/CreditsPanel.tsx`)
 - **Trees, shrubs, ferns and rocks**: [Poly Haven](https://polyhaven.com/), CC0 (list in `public/models/CREDITS.md`).
 - **Water normal map**: `waternormals.jpg` from the [three.js](https://threejs.org/) examples, MIT.
 - **Buddha statue** (`public/models/buddha.glb`): modelled by the project owner.
+- **Chinese characters on the main hall's boards and couplets**: [Noto Serif TC](https://fonts.google.com/noto/specimen/Noto+Serif+TC) (© Adobe, SIL Open Font License 1.1), subset to the 19 glyphs used (`src/assets/fonts/noto-serif-tc-hall.woff2`, licence in `src/assets/fonts/OFL.txt`).
 - **Sound and music**: synthesized at runtime with Web Audio, no audio files.

@@ -58,6 +58,13 @@ export function CreditsPanel({ onClose }: { onClose: () => void }) {
             <span>Mô hình do chủ dự án tự dựng.</span>
           </li>
           <li>
+            <strong>Chữ Hán trên hoành phi, câu đối</strong>
+            <span>
+              Phông <A href="https://fonts.google.com/noto/specimen/Noto+Serif+TC">Noto Serif TC</A> (© Adobe), giấy phép{' '}
+              <A href="https://openfontlicense.org">SIL Open Font License 1.1</A>; chỉ giữ lại các chữ được dùng.
+            </span>
+          </li>
+          <li>
             <strong>Âm thanh</strong>
             <span>Tiếng chuông, mõ và nhạc thiền được tổng hợp trực tiếp trong trình duyệt.</span>
           </li>

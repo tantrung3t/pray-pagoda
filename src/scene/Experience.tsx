@@ -21,6 +21,7 @@ import { useStore } from '../store'
 import { QUALITY } from '../lib/quality'
 import { MainHall, Gate, BoundaryWall, StoneLantern } from './Architecture'
 import { Altar } from './Altar'
+import { HallInterior } from './hall/HallInterior'
 import { IncenseBurner } from './IncenseBurner'
 import { LotusPond } from './LotusPond'
 import { BellTower } from './BellTower'
@@ -30,7 +31,7 @@ import { WishTree } from './WishTree'
 import { Npcs } from './npc/Npcs'
 import { StaticMerge } from './StaticMerge'
 import { TreeGrove, Undergrowth, type ModelName } from './Vegetation'
-import { POND, STONE_LANTERNS } from '../lib/layout'
+import { BACK_TREES, POND, STONE_LANTERNS } from '../lib/layout'
 import { LampLights } from './LampLights'
 import { Ground } from './Ground'
 import { DayNightEnvironment } from './Environment'
@@ -107,6 +108,7 @@ export function Experience() {
         <BoundaryWall />
         <MainHall position={[0, 0, -12]}>
           <Altar position={[0, 0, -3.2]} />
+          <HallInterior />
         </MainHall>
         <Gate position={[0, 0, 17]} />
         {/* stone lanterns along the approach and the courtyard */}
@@ -129,9 +131,9 @@ export function Experience() {
       <Npcs />
       <River />
       <WaterSound />
-      {/* trees in the back corners of the courtyard */}
-      <Tree position={[7.5, 0, -18]} scale={1.05} seed={22} dark />
-      <Tree position={[-9, 0, -18]} scale={1.1} seed={23} />
+      {/* trees in the back corners of the courtyard, far enough from the main hall that no leaves reach through its walls */}
+      <Tree position={[BACK_TREES[0][0], 0, BACK_TREES[0][1]]} scale={1.0} seed={22} dark />
+      <Tree position={[BACK_TREES[1][0], 0, BACK_TREES[1][1]]} scale={1.0} seed={23} />
       <TreeGrove trees={GROVE} />
       <Bamboo position={[-17.5, 0, -21]} count={11} seed={1} />
       <Bamboo position={[17.5, 0, -21]} count={10} seed={2} />

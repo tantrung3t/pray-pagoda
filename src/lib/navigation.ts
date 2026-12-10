@@ -1,6 +1,7 @@
 // Static obstacles of the pagoda grounds and the walkable area; colliders are built from these in scene/PhysicsWorld.tsx.
-import { BANYAN, BURNER, FALLS, HALL, POND, READER_POS, STONE_LANTERNS, WISH_FRONT, WISH_TREE } from './layout'
+import { BACK_TREES, BANYAN, BURNER, FALLS, HALL, POND, READER_POS, STONE_LANTERNS, WISH_FRONT, WISH_TREE } from './layout'
 import { DOCK, RIVER, riverZ } from './river'
+import { HALL_COLUMN_R, HALL_COLUMNS } from './hallLayout'
 
 type Circle = [x: number, z: number, r: number]
 type Box = [minX: number, maxX: number, minZ: number, maxZ: number]
@@ -16,7 +17,9 @@ const circles: Circle[] = [
   [READER_POS[0], READER_POS[2], 0.45],
   [WISH_TREE.x, WISH_TREE.z, 0.5],
   [WISH_TREE.x + WISH_FRONT.x * 1.7, WISH_TREE.z + WISH_FRONT.z * 1.7, 0.15],
-  [7.5, -18, 0.5], [-9, -18, 0.5],
+  ...BACK_TREES.map(([x, z]): Circle => [x, z, 0.5]),
+  // the four columns inside the main hall
+  ...HALL_COLUMNS.map(([x, z]): Circle => [x, z, HALL_COLUMN_R + 0.1]),
   [-17.5, -21, 1], [17.5, -21, 1], [-17.5, 14, 1], [17.8, 13.5, 1],
   [18.2, 7, 0.7], [17.6, 8.3, 0.45], [7.6, -1.2, 0.5], [10, 8.2, 0.4], [-15.5, 6, 0.5], [-10.5, -4, 0.35],
   [FALLS.x, FALLS.z - 0.6, 1.5],

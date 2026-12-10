@@ -11,6 +11,7 @@ function statueVariant(): StatueVariant | null {
   return q && q in VARIANTS ? (q as StatueVariant) : null
 }
 import { lampLevel } from './LampLights'
+import { hallGold } from './hall/hallMaterials'
 
 function Candle({ position }: { position: [number, number, number] }) {
   const flame = useRef<THREE.Mesh>(null)
@@ -48,7 +49,7 @@ export function Altar({ position }: { position: [number, number, number] }) {
       <mesh position={[0, 0.55, -0.3]} material={M.lacquer} castShadow receiveShadow>
         <boxGeometry args={[3.4, 1.1, 2.2]} />
       </mesh>
-      <mesh position={[0, 1.12, -0.3]} material={M.gold}>
+      <mesh position={[0, 1.12, -0.3]} material={hallGold}>
         <boxGeometry args={[3.5, 0.06, 2.3]} />
       </mesh>
       {/* the bronze statue (scanned model) on a bronze double-lotus throne; ?statue= shows the procedural sculpts instead */}
@@ -67,7 +68,7 @@ export function Altar({ position }: { position: [number, number, number] }) {
         <mesh position={[0, 0.45, 0]} material={M.lacquer} castShadow>
           <boxGeometry args={[2.6, 0.9, 0.8]} />
         </mesh>
-        <mesh position={[0, 0.92, 0]} material={M.gold}>
+        <mesh position={[0, 0.92, 0]} material={hallGold}>
           <boxGeometry args={[2.7, 0.05, 0.9]} />
         </mesh>
         <Candle position={[-1, 0.95, 0]} />
@@ -79,7 +80,7 @@ export function Altar({ position }: { position: [number, number, number] }) {
         {/* five-fruit trays */}
         {[-0.55, 0.55].map((x) => (
           <group key={x} position={[x, 0.95, 0.05]}>
-            <mesh material={M.gold}>
+            <mesh material={hallGold}>
               <cylinderGeometry args={[0.22, 0.12, 0.08, 16]} />
             </mesh>
             {[[0, 0.11, 0, '#e9a21f'], [0.09, 0.1, 0.05, '#7cb342'], [-0.09, 0.1, 0.04, '#d84315'], [0, 0.1, -0.09, '#fdd835'], [0, 0.2, 0, '#8bc34a']].map(([px, py, pz, c], i) => (
@@ -92,9 +93,9 @@ export function Altar({ position }: { position: [number, number, number] }) {
         ))}
       </group>
       <pointLight ref={light} position={[0, 2.2, 2.4]} color="#ffb060" distance={9} decay={1.6} />
-      {/* warm spotlight from the ceiling onto the statue's face */}
+      {/* warm spotlight from under the ceiling onto the statue's face */}
       <primitive object={spotTarget} position={[0, 2.6, -0.5]} />
-      <spotLight position={[0, 4.2, 2.2]} target={spotTarget} angle={0.42} penumbra={0.7} intensity={28} distance={9} decay={1.5} color="#ffd2a0" />
+      <spotLight position={[0, 3.95, 2.2]} target={spotTarget} angle={0.42} penumbra={0.7} intensity={28} distance={9} decay={1.5} color="#ffd2a0" />
     </group>
   )
 }
