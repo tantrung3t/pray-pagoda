@@ -3,7 +3,9 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { world } from '../../lib/world'
 import { studioEnvironment } from '../buddha/studioEnv'
+import { ALTAR_FLAMES } from '../Altar'
 import { HallStructure } from './HallStructure'
+import { HallFlames } from './HallFlames'
 import { hallArt, hallBronze, hallGold } from './hallMaterials'
 
 /**
@@ -34,6 +36,9 @@ export function HallInterior() {
     <group>
       <HallEnv />
       <HallStructure />
+      <group userData={{ dynamic: true }}>
+        <HallFlames spots={ALTAR_FLAMES} />
+      </group>
     </group>
   )
 }

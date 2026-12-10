@@ -107,7 +107,7 @@ export function Experience() {
       <StaticMerge>
         <BoundaryWall />
         <MainHall position={[0, 0, -12]}>
-          <Altar position={[0, 0, -3.2]} />
+          <Altar />
           <HallInterior />
         </MainHall>
         <Gate position={[0, 0, 17]} />
