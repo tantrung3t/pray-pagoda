@@ -29,7 +29,7 @@ function HallEnv() {
   }
   useFrame(() => {
     const day = 1 - world.night * 0.8
-    hallGold.envMapIntensity = 0.95 * day
+    hallGold.envMapIntensity = 0.8 * day
     hallBronze.envMapIntensity = 0.8 * day
     hallArt.envMapIntensity = 0.55 * day
   })

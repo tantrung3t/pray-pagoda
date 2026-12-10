@@ -71,7 +71,11 @@ function inHall(at?: SoundAt) {
   return Math.abs(x - HALL.x) < 7.2 && z < HALL.z + 3.85 && z > HALL.z - 5.2
 }
 
-/** A striker that taps when its sound plays in the hall: a quick swing down and back. */
+/**
+ * A striker, held over its instrument, that taps whenever that sound plays in the hall: `rest` is the
+ * raised angle, `rest + swing` the angle of contact. The sound starts at the impact, so the striker
+ * drops to the contact pose at once and springs back up.
+ */
 function Striker({ sound, geometry, rest, swing, ...props }: { sound: 'mo' | 'bell'; geometry: THREE.BufferGeometry; rest: number; swing: number } & ThreeElements['group']) {
   const ref = useRef<THREE.Group>(null)
   const hit = useRef(-10)
@@ -86,14 +90,13 @@ function Striker({ sound, geometry, rest, swing, ...props }: { sound: 'mo' | 'be
   useFrame(() => {
     const g = ref.current
     if (!g) return
-    // the sound starts with the impact: raise quickly just before, strike, then settle back
     const t = performance.now() / 1000 - hit.current
-    const k = t < 0 || t > 0.45 ? 0 : t < 0.06 ? -Math.sin((t / 0.06) * Math.PI) * 0.4 : Math.exp(-(t - 0.06) * 14) * Math.sin((t - 0.06) * 30) * 0.15
+    const k = t < 0 || t > 0.6 ? 0 : t < 0.03 ? t / 0.03 : Math.exp(-(t - 0.03) * 7) * Math.cos((t - 0.03) * 9)
     g.rotation.z = rest + swing * k
   })
   return (
     <group {...props} userData={{ dynamic: true }}>
-      <group ref={ref} rotation={[0, 0, rest]}>
+      <group ref={ref} rotation={[0, 0, rest]} name={`striker-${sound}`}>
         <mesh geometry={geometry} material={M.darkWood} />
       </group>
     </group>
@@ -130,7 +133,7 @@ function Instruments() {
             </mesh>
           ))}
         </group>
-        <Striker sound="mo" geometry={malletGeom} rest={0.55} swing={-1} position={[0.24, STAND_TOP + 0.14, 0.12]} rotation={[0, Math.PI - 0.35, 0]} />
+        <Striker sound="mo" geometry={malletGeom} rest={-0.1} swing={-0.3} position={[0.37, STAND_TOP + 0.5, 0.16]} rotation={[0, Math.PI - 0.41, 0]} />
       </group>
       {/* bowl bell on a red cushion */}
       <group position={[bx, 0, bz]} rotation={[0, 0.5, 0]}>
@@ -140,7 +143,7 @@ function Instruments() {
         </mesh>
         <mesh geometry={padGeom} position={[0, STAND_TOP + 0.05, 0]} scale={[0.19, 0.06, 0.19]} material={hallArt} />
         <mesh geometry={bellGeom} position={[0, STAND_TOP + 0.08, 0]} material={hallBronze} />
-        <Striker sound="bell" geometry={stickGeom} rest={0.5} swing={-0.5} position={[-0.22, STAND_TOP + 0.22, 0.1]} rotation={[0, 0.4, 0]} />
+        <Striker sound="bell" geometry={stickGeom} rest={-0.3} swing={-0.26} position={[-0.39, STAND_TOP + 0.4, 0.17]} rotation={[0, 0.41, 0]} />
       </group>
     </group>
   )

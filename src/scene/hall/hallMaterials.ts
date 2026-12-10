@@ -8,7 +8,7 @@ import { atlasColor, atlasOrm } from './hallAtlas'
  * M.bronze only in reflecting the small studio environment (set by HallEnv) instead of the sky,
  * which made indoor gold look grey-blue.
  */
-export const hallGold = new THREE.MeshStandardMaterial({ color: '#d9a945', metalness: 1, roughness: 0.3 })
+export const hallGold = new THREE.MeshStandardMaterial({ color: '#cf9e42', metalness: 1, roughness: 0.32 })
 export const hallBronze = new THREE.MeshStandardMaterial({ color: '#8a6232', metalness: 1, roughness: 0.4 })
 
 /** Everything painted from the shared atlas: boards, wall paintings, carpet, drapes, fruit, cushions... */
