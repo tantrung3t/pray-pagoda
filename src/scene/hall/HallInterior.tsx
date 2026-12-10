@@ -1,12 +1,17 @@
 // The main hall's interior (chanh dien): structure, altar furnishings and atmosphere. Rendered inside
 // MainHall (hall floor coordinates), so StaticMerge batches its static meshes per material.
 import { useFrame, useThree } from '@react-three/fiber'
+import { useStore } from '../../store'
+import { QUALITY } from '../../lib/quality'
 import { world } from '../../lib/world'
 import { studioEnvironment } from '../buddha/studioEnv'
 import { ALTAR_FLAMES } from '../Altar'
 import { HallStructure } from './HallStructure'
+import { HallFurnishings, IncenseHaze, SIDE_ALTAR_FLAMES } from './HallFurnishings'
 import { HallFlames } from './HallFlames'
 import { hallArt, hallBronze, hallGold } from './hallMaterials'
+
+const FLAMES = [...ALTAR_FLAMES, ...SIDE_ALTAR_FLAMES]
 
 /**
  * Indoor reflections: the hall's metals reflect the small studio environment the statue uses, rather
@@ -32,12 +37,15 @@ function HallEnv() {
 }
 
 export function HallInterior() {
+  const haze = QUALITY[useStore((s) => s.quality)].hallHaze
   return (
     <group>
       <HallEnv />
       <HallStructure />
+      <HallFurnishings />
       <group userData={{ dynamic: true }}>
-        <HallFlames spots={ALTAR_FLAMES} />
+        <HallFlames spots={FLAMES} />
+        {haze && <IncenseHaze />}
       </group>
     </group>
   )

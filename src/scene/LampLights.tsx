@@ -60,6 +60,8 @@ const ANCHORS: Anchor[] = [
   ...[-4.05, 4.05].map((x): Anchor => ({ pos: new THREE.Vector3(x, 4.1, HALL.z + 6.1), intensity: 12, distance: 15, color: RED_LANTERN, pool: [x, 0.03, HALL.z + HALL.halfD + 2.1, 2.6] })),
   // red lanterns on the gate pillars, outside the gate
   ...[-5.85, 5.85].map((x): Anchor => ({ pos: new THREE.Vector3(x, 3.1, GATE_Z + 1.0), intensity: 10, distance: 13, color: RED_LANTERN, pool: [x, 0.03, GATE_Z + 1.6, 2.6] })),
+  // the lanterns hanging inside the main hall (one light for each side pair), pool on the hall floor
+  ...[-4.05, 4.05].map((x): Anchor => ({ pos: new THREE.Vector3(x, HALL.floorY + 3.0, HALL.z - 0.15), intensity: 5, distance: 9, color: RED_LANTERN, pool: [x, HALL.floorY + 0.03, HALL.z - 0.15, 2.4] })),
   // the bell tower's pair of lanterns, pool on the ground in front of its plinth
   { pos: new THREE.Vector3(BELL_TOWER.x, 3.3, BELL_TOWER.z + 2.1), intensity: 10, distance: 13, color: RED_LANTERN, pool: [BELL_TOWER.x, 0.03, BELL_TOWER.z + 3.6, 2.4] },
   // embers and candles around the incense burner

@@ -23,12 +23,14 @@ export interface QualityPreset {
   treeLod: [number, number]
   /** clear-coat layer on the water (a second specular lobe and normal map) */
   waterClearcoat: boolean
+  /** faint incense haze drifting under the main hall's ceiling (transparent overdraw) */
+  hallHaze: boolean
 }
 
 export const QUALITY: Record<Quality, QualityPreset> = {
-  high: { label: 'Cao', dpr: [1, 1.75], adaptiveDpr: false, shadowMap: 4096, undergrowthShadows: true, ao: 'full', bloom: true, lamps: 8, treeLod: [30, 60], waterClearcoat: true },
-  medium: { label: 'Trung bình', dpr: [1, 1.5], adaptiveDpr: true, shadowMap: 2048, undergrowthShadows: false, ao: 'half', bloom: true, lamps: 4, treeLod: [24, 45], waterClearcoat: true },
-  low: { label: 'Thấp', dpr: [0.85, 1.25], adaptiveDpr: true, shadowMap: 1024, undergrowthShadows: false, ao: 'off', bloom: false, lamps: 3, treeLod: [18, 34], waterClearcoat: false },
+  high: { label: 'Cao', dpr: [1, 1.75], adaptiveDpr: false, shadowMap: 4096, undergrowthShadows: true, ao: 'full', bloom: true, lamps: 8, treeLod: [30, 60], waterClearcoat: true, hallHaze: true },
+  medium: { label: 'Trung bình', dpr: [1, 1.5], adaptiveDpr: true, shadowMap: 2048, undergrowthShadows: false, ao: 'half', bloom: true, lamps: 4, treeLod: [24, 45], waterClearcoat: true, hallHaze: true },
+  low: { label: 'Thấp', dpr: [0.85, 1.25], adaptiveDpr: true, shadowMap: 1024, undergrowthShadows: false, ao: 'off', bloom: false, lamps: 3, treeLod: [18, 34], waterClearcoat: false, hallHaze: false },
 }
 
 /** Phones and tablets start on medium. */

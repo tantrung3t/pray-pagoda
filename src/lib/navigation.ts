@@ -1,7 +1,7 @@
 // Static obstacles of the pagoda grounds and the walkable area; colliders are built from these in scene/PhysicsWorld.tsx.
 import { BACK_TREES, BANYAN, BURNER, FALLS, HALL, POND, READER_POS, STONE_LANTERNS, WISH_FRONT, WISH_TREE } from './layout'
 import { DOCK, RIVER, riverZ } from './river'
-import { HALL_COLUMN_R, HALL_COLUMNS } from './hallLayout'
+import { BELL_STAND, HALL_COLUMN_R, HALL_COLUMNS, MO_STAND, SIDE_ALTARS, SIDE_ALTAR_SIZE, STAND_R } from './hallLayout'
 
 type Circle = [x: number, z: number, r: number]
 type Box = [minX: number, maxX: number, minZ: number, maxZ: number]
@@ -18,8 +18,9 @@ const circles: Circle[] = [
   [WISH_TREE.x, WISH_TREE.z, 0.5],
   [WISH_TREE.x + WISH_FRONT.x * 1.7, WISH_TREE.z + WISH_FRONT.z * 1.7, 0.15],
   ...BACK_TREES.map(([x, z]): Circle => [x, z, 0.5]),
-  // the four columns inside the main hall
+  // inside the main hall: the four columns, and the stands of the wooden fish and the bell beside the bowing spot
   ...HALL_COLUMNS.map(([x, z]): Circle => [x, z, HALL_COLUMN_R + 0.1]),
+  [MO_STAND.x, MO_STAND.z, STAND_R], [BELL_STAND.x, BELL_STAND.z, STAND_R],
   [-17.5, -21, 1], [17.5, -21, 1], [-17.5, 14, 1], [17.8, 13.5, 1],
   [18.2, 7, 0.7], [17.6, 8.3, 0.45], [7.6, -1.2, 0.5], [10, 8.2, 0.4], [-15.5, 6, 0.5], [-10.5, -4, 0.35],
   [FALLS.x, FALLS.z - 0.6, 1.5],
@@ -36,6 +37,8 @@ const boxes: Box[] = [
   [-7.5, 7.5, -17.55, -17.15], [-7.55, -7.15, -17.5, -8], [7.15, 7.55, -17.5, -8],
   [-7.5, -4.9, -8.15, -7.85], [-3.2, -1.2, -8.15, -7.85], [1.2, 3.2, -8.15, -7.85], [4.9, 7.5, -8.15, -7.85],
   [-1.8, 1.8, -16.7, -13.1],
+  // the side altars in the hall's back corners
+  ...SIDE_ALTARS.map((a): Box => [a.x - SIDE_ALTAR_SIZE.w / 2 - 0.05, a.x + SIDE_ALTAR_SIZE.w / 2 + 0.05, a.z - SIDE_ALTAR_SIZE.d / 2 - 0.05, a.z + SIDE_ALTAR_SIZE.d / 2 + 0.05]),
 ]
 
 /** Walking NPCs, updated by their components; the player's movement keeps out of them (they have no colliders). */

@@ -88,6 +88,17 @@ export function setListener(x: number, y: number, z: number, fx: number, fy: num
 /** Hook for automated checks: called with the name of every sound played at a position. */
 export const soundLog: { hook: ((name: string, at: SoundAt) => void) | null } = { hook: null }
 
+type SoundListener = (name: 'bell' | 'mo', at: SoundAt | undefined, strength: number) => void
+const soundListeners = new Set<SoundListener>()
+/**
+ * Calls `fn` whenever a bell or the wooden fish sounds (`at` is undefined for the visitor's own
+ * sounds), so the instruments in the scene can be struck in time. Returns the unsubscribe function.
+ */
+export function onSound(fn: SoundListener) {
+  soundListeners.add(fn)
+  return () => void soundListeners.delete(fn)
+}
+
 export function setMuted(muted: boolean) {
   ac()
   master!.gain.setTargetAtTime(muted ? 0 : 0.9, ctx!.currentTime, 0.15)
@@ -97,6 +108,7 @@ export function setMuted(muted: boolean) {
 export function ringBell(strength = 1, at?: SoundAt) {
   const c = ac()
   if (at) soundLog.hook?.('bell', at)
+  soundListeners.forEach((fn) => fn('bell', at, strength))
   const t = c.currentTime
   const base = 98
   const partials: [number, number, number][] = [
@@ -133,6 +145,7 @@ export function ringBell(strength = 1, at?: SoundAt) {
 export function knockMo(accent = false, at?: SoundAt) {
   const c = ac()
   if (at) soundLog.hook?.('mo', at)
+  soundListeners.forEach((fn) => fn('mo', at, accent ? 1 : 0.7))
   const t = c.currentTime
   const out = soundOut(c, accent ? 0.5 : 0.36, at)
   const o = c.createOscillator()
