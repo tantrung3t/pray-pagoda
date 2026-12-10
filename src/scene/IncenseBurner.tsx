@@ -6,10 +6,11 @@ import { Smoke } from './Smoke'
 import { BURN_MS, useStore, type IncenseStick } from '../store'
 import { runAction } from '../lib/activities'
 import { remoteSticks, useShared } from '../net/shared'
+import { ASH_Y, PLANT_DEPTH, STICK_HANDLE, STICK_LEN } from '../lib/incenseRite'
 
-const ASH_Y = 1.36
-const STICK_LEN = 0.62
-const RED_LEN = 0.14
+/** the sticks stand in the ash; the same sticks as in the visitor's hands (HeldIncense.tsx) */
+const BASE_Y = ASH_Y - PLANT_DEPTH
+const RED_LEN = STICK_HANDLE
 
 /** Stick slot positions on a sunflower (phyllotaxis) spiral for an even spread in the bowl. */
 export function slotPosition(slot: number): [number, number] {
@@ -20,8 +21,11 @@ export function slotPosition(slot: number): [number, number] {
 }
 
 function Stick({ stick }: { stick: IncenseStick }) {
-  const [x, z] = useMemo(() => slotPosition(stick.slot), [stick.slot])
-  const lean = useMemo(() => [(Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08] as const, [])
+  // where the hands planted it (fanned as in the hands), else at its slot with a random lean
+  const [x, z, rx, rz] = useMemo(
+    () => stick.at ?? [...slotPosition(stick.slot), (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08],
+    [stick.at, stick.slot],
+  )
   const body = useRef<THREE.Mesh>(null)
   const tip = useRef<THREE.Group>(null)
   const root = useRef<THREE.Group>(null)
@@ -43,16 +47,16 @@ function Stick({ stick }: { stick: IncenseStick }) {
   })
 
   return (
-    <group ref={root} position={[x, ASH_Y, z]} rotation={[lean[0], 0, lean[1]]}>
+    <group ref={root} position={[x, BASE_Y, z]} rotation={[rx, 0, rz]}>
       <mesh position={[0, RED_LEN / 2, 0]} material={M.stub}>
-        <cylinderGeometry args={[0.009, 0.009, RED_LEN, 5]} />
+        <cylinderGeometry args={[0.0045, 0.0045, RED_LEN, 5]} />
       </mesh>
       <mesh ref={body} material={M.incense}>
-        <cylinderGeometry args={[0.012, 0.012, 1, 6]} />
+        <cylinderGeometry args={[0.005, 0.005, 1, 6]} />
       </mesh>
       <group ref={tip}>
         <mesh material={ember}>
-          <sphereGeometry args={[0.016, 8, 6]} />
+          <sphereGeometry args={[0.0065, 8, 6]} />
         </mesh>
         <Smoke count={36} height={1.6} opacity={0.32} />
       </group>

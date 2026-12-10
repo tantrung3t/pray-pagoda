@@ -5,18 +5,15 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { fingerDirection, gripPoint, setWorldBasis } from './handGrips'
+import { STICK_BELOW as BELOW, STICK_FAN, STICK_HANDLE as HANDLE, STICK_LEN as LEN, STICK_SPACING } from '../../lib/incenseRite'
 
 /** Most sticks one offering holds (the panel offers 1, 3 or 5). */
 export const MAX_HELD = 5
-/** stick length, and the red handle end (m) */
-const LEN = 0.33
-const HANDLE = 0.075
-/** how far the handle end reaches below the grip (m) */
-const BELOW = 0.09
 
-const handleGeo = new THREE.CylinderGeometry(0.0028, 0.0028, HANDLE, 4).translate(0, HANDLE / 2, 0)
-const bodyGeo = new THREE.CylinderGeometry(0.0032, 0.0032, LEN - HANDLE, 4).translate(0, HANDLE + (LEN - HANDLE) / 2, 0)
-const tipGeo = new THREE.SphereGeometry(0.0045, 6, 4).translate(0, LEN, 0)
+// the same sticks as in the burner (IncenseBurner.tsx), a little thinner
+const handleGeo = new THREE.CylinderGeometry(0.004, 0.004, HANDLE, 5).translate(0, HANDLE / 2, 0)
+const bodyGeo = new THREE.CylinderGeometry(0.0045, 0.0045, LEN - HANDLE, 5).translate(0, HANDLE + (LEN - HANDLE) / 2, 0)
+const tipGeo = new THREE.SphereGeometry(0.006, 6, 4).translate(0, LEN, 0)
 const handleMat = new THREE.MeshStandardMaterial({ color: '#b2382a', roughness: 0.8 })
 const bodyMat = new THREE.MeshStandardMaterial({ color: '#4c241a', roughness: 0.9 })
 const tipMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.6, 0.3), toneMapped: false })
@@ -41,7 +38,7 @@ function puff() {
 /** The sticks of a bundle of `n`: side offset and lean of each, a slight fan. */
 function layout(i: number, n: number): [number, number] {
   const k = i - (n - 1) / 2
-  return [k * 0.0075, -k * 0.045]
+  return [k * STICK_SPACING, -k * STICK_FAN]
 }
 
 /** Shows the first `count` sticks of a bundle and fans them out. */
@@ -50,7 +47,7 @@ function arrange(bundle: THREE.Object3D, count: number) {
     stick.visible = i < count
     if (i < count) {
       const [x, lean] = layout(i, count)
-      stick.position.set(x, -BELOW, (i % 2) * 0.004)
+      stick.position.set(x, -BELOW, 0)
       stick.rotation.set(0, 0, lean)
     }
   })
@@ -89,6 +86,19 @@ const _side = new THREE.Vector3()
 const _fwd = new THREE.Vector3()
 const _q = new THREE.Quaternion()
 
+const _up = new THREE.Vector3(0, 1, 0)
+const _goal = new THREE.Vector3()
+
+/**
+ * Planting the sticks (the incense rite): `at` is where the bundle's lower end should be (world), `reach`
+ * how much it is drawn there from the hands (0–1), `upright` how much the sticks are turned straight up.
+ */
+export interface PlantHold {
+  at: THREE.Vector3
+  reach: number
+  upright: number
+}
+
 /** Per-model fine tuning (characters.json `incense`): metres along the stick and towards the chest. */
 export interface IncenseHold {
   /** shift along the sticks (m, + towards the tips) */
@@ -123,7 +133,7 @@ export function useHeldIncense(hold?: IncenseHold) {
   useFrame(() => {
     if (shown.current && performance.now() - placedAt.current > 250) hide()
   })
-  const place = (model: THREE.Object3D, count: number) => {
+  const place = (model: THREE.Object3D, count: number, plant?: PlantHold) => {
     const b = bundle.current
     const s = smoke.current
     if (!b || !s || count <= 0 || !gripPoint(model, 'Right', _gr) || !fingerDirection(model, 'Right', _dr)) {
@@ -144,6 +154,7 @@ export function useHeldIncense(hold?: IncenseHold) {
     model.getWorldQuaternion(_q)
     _fwd.set(0, 0, 1).applyQuaternion(_q)
     _y.set(0, 1, 0).addScaledVector(_fwd, 0.15).addScaledVector(_dr, 0.45).normalize()
+    if (plant) _y.lerp(_up, plant.upright).normalize()
     // across the palms (left to right hand), else the character's own side axis
     if (joined) _side.copy(_gl).sub(_gr)
     if (!joined || _side.lengthSq() < 1e-6) _side.set(1, 0, 0).applyQuaternion(_q)
@@ -153,6 +164,10 @@ export function useHeldIncense(hold?: IncenseHold) {
     _z.crossVectors(_x, _y)
     if (hold?.along) _gr.addScaledVector(_y, hold.along)
     if (hold?.out) _gr.addScaledVector(_z, hold.out)
+    // the bundle's origin is the lower end of the sticks
+    _gr.addScaledVector(_y, -BELOW)
+    if (plant) _gr.lerp(_goal.copy(plant.at), plant.reach)
+    _gr.addScaledVector(_y, BELOW)
     setWorldBasis(b, _x, _y, _z, _gr)
     // smoke: rises straight up from the tips (its group is not turned with the hands)
     _tip.copy(_gr).addScaledVector(_y, LEN - BELOW)

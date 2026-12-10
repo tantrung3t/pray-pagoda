@@ -1,5 +1,6 @@
 // Activity zones: when the player stands inside one, its actions are offered on screen.
 import * as THREE from 'three'
+import { RITE_STAND } from './incenseRite'
 import { BELL_TOWER, BURNER, HALL, POND, WISH_FRONT, WISH_TREE } from './layout'
 import { DOCK } from './river'
 import { npcPositions, type NpcId } from './npcs'
@@ -34,7 +35,8 @@ export const ZONES: Zone[] = [
     icon: '🪔',
     radius: 2.6,
     center: () => BURNER,
-    spot: { x: BURNER.x, z: BURNER.z + 1.6, yaw: Math.PI },
+    // close enough to reach over the bowl (the incense rite)
+    spot: { x: BURNER.x, z: BURNER.z + RITE_STAND, yaw: Math.PI },
     actions: [{ id: 'incense', label: 'Thắp nhang', icon: '🪔' }],
   },
   {

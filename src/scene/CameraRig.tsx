@@ -18,6 +18,17 @@ export function CameraRig() {
   const entered = useStore((s) => s.entered)
   const lastTeleport = useRef(-1)
   const frozen = useRef(false)
+  /** the incense rite's framing: on while it runs, until the user turns the camera themselves */
+  const rite = useRef({ on: false, userTurned: false, side: 1 })
+  useEffect(() => {
+    const c = controls.current
+    if (!c) return
+    const turned = () => {
+      rite.current.userTurned = true
+    }
+    c.addEventListener('start', turned)
+    return () => c.removeEventListener('start', turned)
+  }, [entered])
 
   // dev-only hook so automated screenshots can place the camera
   useEffect(() => {
@@ -66,6 +77,24 @@ export function CameraRig() {
     tmp.multiplyScalar(1 - Math.exp(-dt * 10))
     c.target.add(tmp)
     camera.position.add(tmp)
+    // lighting incense: swing gently round to a three-quarter view from behind, on the side the camera is
+    // already on, so the kneeling, the bows and the hands over the burner are seen (not while the user turns it)
+    const r = rite.current
+    const inRite = player.action === 'pray' && !!player.rite
+    if (inRite && !r.on) {
+      tmp.copy(camera.position).sub(c.target)
+      const off = Math.atan2(tmp.x, tmp.z) - (player.yaw + Math.PI)
+      r.side = Math.sin(off) < 0 ? -1 : 1
+      r.userTurned = false
+    }
+    r.on = inRite
+    if (inRite && !r.userTurned) {
+      tmp.copy(camera.position).sub(c.target)
+      const dist = THREE.MathUtils.clamp(Math.hypot(tmp.x, tmp.z), 2.6, 4)
+      const a = player.yaw + Math.PI + r.side * 0.8
+      tmp.set(c.target.x + Math.sin(a) * dist, c.target.y + 1.1, c.target.z + Math.cos(a) * dist)
+      camera.position.lerp(tmp, 1 - Math.exp(-dt * 1.2))
+    }
     c.update()
   })
 

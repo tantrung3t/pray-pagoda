@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { strikeMatch, knockMo } from '../lib/audio'
 import { lunarLabel, solarToLunar } from '../lib/lunar'
-import { doAction, player } from '../lib/player'
-import { INCENSE_PLANT_MS, newEventId } from '../net/protocol'
+import { doAction, player, walkTo } from '../lib/player'
+import { newEventId } from '../net/protocol'
+import { RITE_END, plantPoint, riteStand } from '../lib/incenseRite'
 import { sendEvent } from '../net/connection'
 import { remoteStickSlots } from '../net/shared'
 
@@ -26,19 +27,33 @@ export function IncensePanel() {
 
   const onLight = () => {
     close()
-    // the visitor raises the incense, bows, then plants the sticks in the urn
-    strikeMatch()
-    player.incenseCount = count
-    doAction('pray', 5.5)
-    // shared with the room when lit (so the others see the sticks in the visitor's hands): the number of
-    // sticks only, never the intention or wish
-    const eid = newEventId()
-    sendEvent('incense', { c: count }, eid)
-    setTimeout(() => {
-      light(count, it.label, wish.trim(), eid, remoteStickSlots())
-      knockMo(true)
-    }, INCENSE_PLANT_MS)
-    toast(`Bạn đã thắp ${count} nén nhang – ${it.label.toLowerCase()}. Nhang sẽ cháy trong khoảng 20 phút.`)
+    const label = it.label
+    const text = wish.trim()
+    // the incense rite (src/lib/incenseRite.ts): in front of the burner, the visitor lights the sticks, raises
+    // them, kneels, bows three times, stands up and plants them in the ash (Player.tsx plants them on time)
+    const begin = () => {
+      strikeMatch()
+      player.incenseCount = count
+      const eid = newEventId()
+      const plant = plantPoint(player.pos.x, player.pos.z, eid)
+      doAction('pray', RITE_END)
+      player.arriveYaw = stand.yaw
+      player.rite = {
+        plant,
+        planted: false,
+        onPlant: () => {
+          light(count, label, text, eid, remoteStickSlots(), plant)
+          knockMo(true)
+        },
+      }
+      // shared with the room when lit (so the others see the rite and the sticks in the visitor's hands): the
+      // number of sticks only, never the intention or wish
+      sendEvent('incense', { c: count, s: 1 }, eid)
+      toast(`Bạn đã thắp ${count} nén nhang – ${label.toLowerCase()}. Nhang sẽ cháy trong khoảng 20 phút.`)
+    }
+    const stand = riteStand(player.pos.x, player.pos.z)
+    if (Math.hypot(player.pos.x - stand.x, player.pos.z - stand.z) < 0.1) begin()
+    else walkTo(stand.x, stand.z, { yaw: stand.yaw, onArrive: begin })
   }
 
   return (

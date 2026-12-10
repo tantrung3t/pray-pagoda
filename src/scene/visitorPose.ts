@@ -2,6 +2,7 @@
 // (Player.tsx) and the other visitors seen online (RemotePlayers.tsx).
 import type * as THREE from 'three'
 import type { MonkRig } from './npc/Monk'
+import { ritePose } from '../lib/incenseRite'
 
 /** idle, walk, or one of the player actions (src/lib/player.ts) */
 export type VisitorAnim = 'idle' | 'walk' | 'pray' | 'bow' | 'sit' | 'crouch' | 'toss' | 'ring'
@@ -39,11 +40,10 @@ export function poseVisitor(rig: MonkRig, a: VisitorAnim, k: number, phase: numb
   let armR: [number, number, number] = [-walkSwing * 0.4, 0, -0.06]
 
   if (a === 'pray') {
-    // raise the incense, bow twice
+    // the incense rite: raise the incense, bow three times, lean over the burner to plant it
     armL = JOINED_L
     armR = JOINED_R
-    const bow = Math.max(0, Math.sin(Math.max(0, k - 1) * Math.PI * 0.6)) * 0.45
-    if (body) bend(body, bow)
+    if (body) bend(body, ritePose(k).bend)
   } else if (a === 'bow') {
     // three prostrations: bend deep, hands joined, lower the body
     armL = JOINED_L

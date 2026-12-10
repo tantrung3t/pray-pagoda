@@ -24,6 +24,16 @@ export const player = {
   eye: 1.3,
   /** incense sticks the visitor holds while lighting incense (the 'pray' action), until they are planted */
   incenseCount: 3,
+  /** the incense rite under way (the 'pray' action; src/lib/incenseRite.ts), until its sticks are planted and it ends */
+  rite: null as IncenseRite | null,
+}
+
+export interface IncenseRite {
+  /** where the sticks are planted, relative to the burner's centre (x, z) */
+  plant: [number, number]
+  planted: boolean
+  /** puts the sticks in the burner: at RITE_PLANT, or at once when the visitor walks off before */
+  onPlant: () => void
 }
 
 export const now = () => performance.now() / 1000

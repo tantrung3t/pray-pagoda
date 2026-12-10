@@ -7,7 +7,8 @@ type Box = [minX: number, maxX: number, minZ: number, maxZ: number]
 
 const VERANDA_Z = HALL.z + 5.2
 const circles: Circle[] = [
-  [BURNER.x, BURNER.z, 0.8],
+  // the burner's pedestal is 1.5 m square; a visitor stands 1.05 m from its centre to plant incense
+  [BURNER.x, BURNER.z, 0.7],
   ...[-6.75, -4.05, -1.35, 1.35, 4.05, 6.75].map((x): Circle => [x, VERANDA_Z, 0.25]),
   [-1.6, 16.1, 0.28], [1.6, 16.1, 0.28], [-1.6, 17.9, 0.28], [1.6, 17.9, 0.28],
   [BANYAN.x, BANYAN.z, 1.45],

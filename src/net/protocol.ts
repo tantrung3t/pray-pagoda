@@ -99,6 +99,12 @@ export const STICK_STAGGER_MS = 350
  * constant sent it when planting them (both are handled on receipt, see applyEvent in src/net/shared.ts).
  */
 export const INCENSE_PLANT_MS = 3200
+/**
+ * The same for the incense rite (src/lib/incenseRite.ts: step up to the burner, raise the incense, kneel, bow
+ * three times, stand up, push the sticks into the ash), announced by `s: 1` in the `incense` event. Clients
+ * that do not know the flag plant such an offering INCENSE_PLANT_MS after it was lit.
+ */
+export const INCENSE_RITE_PLANT_MS = 10000
 /** Ribbon slots on the wish tree. */
 export const WISH_SLOTS = 36
 /** Flower lantern colours, in the order of the `c` index of a lantern event. */
@@ -117,8 +123,11 @@ export interface EventData {
   lantern: { c: number; s: number }
   /** a ribbon tossed onto the wish tree: slot 0…WISH_SLOTS-1, thrown from (tree-local metres). No text. */
   wish: { s: number; f: [number, number, number] }
-  /** incense sticks planted in the burner: how many (1–5) */
-  incense: { c: number }
+  /**
+   * incense sticks lit (planted in the burner INCENSE_PLANT_MS later): how many (1–5); `s: 1` when the sender
+   * plays the incense rite (planted INCENSE_RITE_PLANT_MS later, in front of where they stand)
+   */
+  incense: { c: number; s?: 1 }
   /** the big bell struck */
   bell: Record<string, never>
   /** three prostrations at the altar (small bell and wooden fish) */
@@ -256,7 +265,7 @@ export function cleanEvent(k: EventKind, raw: unknown): EventData[EventKind] | n
     }
     case 'incense':
       if (!isInt(d.c, 1, 5)) return null
-      return { c: d.c }
+      return d.s === 1 ? { c: d.c, s: 1 } : { c: d.c }
     case 'bell':
     case 'bow':
       return {}

@@ -12,6 +12,7 @@ import {
   LANTERN_COLORS,
   LANTERN_LIFE_MS,
   INCENSE_PLANT_MS,
+  INCENSE_RITE_PLANT_MS,
   STICK_STAGGER_MS,
   WISH_SLOTS,
   type EventData,
@@ -22,6 +23,7 @@ import { useStore, MAX_STICKS, type IncenseStick } from '../store'
 import { remotes } from './remotes'
 import { knockMo, ringBell, softChime, soundLog, type SoundAt } from '../lib/audio'
 import { BURNER } from '../lib/layout'
+import { bundleStick, plantPoint } from '../lib/incenseRite'
 import { RIVER, lanternPosition } from '../lib/river'
 import { HEART_SUTRA_WORDS } from '../lib/sutras'
 
@@ -50,6 +52,8 @@ export interface RemoteIncense {
   at: number
   count: number
   name: string
+  /** where their hands planted it (burner-local x, z; the incense rite), else the sticks take free slots */
+  p?: [number, number]
 }
 
 interface SharedState {
@@ -109,15 +113,46 @@ function lanternOf(ev: SharedEvent & { k: 'lantern' }, prev?: RemoteLantern): Re
 function ribbonOf(ev: SharedEvent & { k: 'wish' }, prev?: RemoteRibbon): RemoteRibbon {
   return prev ?? { e: ev.e, at: toLocalTime(ev.at), slot: ev.d.s, from: ev.d.f, name: ev.n }
 }
-function incenseOf(ev: SharedEvent & { k: 'incense' }, prev?: RemoteIncense, delay = 0): RemoteIncense {
-  return prev ?? { e: ev.e, at: toLocalTime(ev.at) + delay, count: ev.d.c, name: ev.n }
+function incenseOf(ev: SharedEvent & { k: 'incense' }, prev?: RemoteIncense, delay = 0, p?: [number, number]): RemoteIncense {
+  if (prev) return prev
+  const x: RemoteIncense = { e: ev.e, at: toLocalTime(ev.at) + delay, count: ev.d.c, name: ev.n }
+  if (p) x.p = p
+  return x
+}
+
+/** Incense another visitor holds before planting it (see heldIncense). */
+export interface HeldOffering {
+  /** event id */
+  e: string
+  count: number
+  /** when it is planted (local clock, ms) */
+  until: number
+  /** they play the incense rite (src/lib/incenseRite.ts), planting at `p` (burner-local x, z) */
+  rite: boolean
+  p?: [number, number]
+  /** they have been seen in the rite's 'pray' state (so leaving it means they cut it short) */
+  seen?: boolean
+  knock?: number
 }
 
 /**
- * Incense other visitors hold between their palms before planting it: player id -> how many sticks, and
- * until when (local clock, ms). RemotePlayers.tsx shows them in their hands.
+ * Incense other visitors hold between their palms before planting it, by player id. RemotePlayers.tsx shows
+ * them in their hands and plays the rite.
  */
-export const heldIncense = new Map<string, { count: number; until: number }>()
+export const heldIncense = new Map<string, HeldOffering>()
+
+/** Another visitor stopped the rite before planting (they walked off): their sticks go into the burner now. */
+export function plantNow(i: string) {
+  const h = heldIncense.get(i)
+  if (!h) return
+  heldIncense.delete(i)
+  clearTimeout(h.knock)
+  const now = Date.now()
+  if (now >= h.until) return
+  const s = useShared.getState()
+  useShared.setState({ incense: s.incense.map((x) => (x.e === h.e ? { ...x, at: now } : x)) })
+  knockMo(true, { x: BURNER.x, y: 1.4, z: BURNER.z, ref: 4 })
+}
 
 /** Drops items that have left the river / burnt down / expired. */
 export function pruneShared() {
@@ -158,7 +193,8 @@ export function applySnapshot(list: SharedEvent[]) {
     if (!ev || typeof ev !== 'object' || isOwn(ev.e)) continue
     if (ev.k === 'lantern') lanterns.push(lanternOf(ev, ls.get(ev.e)))
     else if (ev.k === 'wish') ribbons.push(ribbonOf(ev, rs.get(ev.e)))
-    else if (ev.k === 'incense') incense.push(incenseOf(ev, is.get(ev.e)))
+    // (rite offerings are planted INCENSE_RITE_PLANT_MS after they were lit; where is not known here)
+    else if (ev.k === 'incense') incense.push(incenseOf(ev, is.get(ev.e), ev.d.s === 1 ? INCENSE_RITE_PLANT_MS : 0))
   }
   useShared.setState({ lanterns: lanterns.slice(-cap('lantern')), ribbons: ribbons.slice(-cap('wish')), incense: incense.slice(-cap('incense')) })
   pruneShared()
@@ -185,15 +221,21 @@ export function applyEvent(i: string, ev: SharedEvent) {
       break
     case 'incense': {
       if (s.incense.some((x) => x.e === ev.e)) return
-      // sent when the sticks are lit, planted INCENSE_PLANT_MS later; older clients send it when planting,
-      // well into their 'pray' action by then
+      // sent when the sticks are lit: with `s: 1` the sender plays the incense rite and plants them
+      // INCENSE_RITE_PLANT_MS later in front of where they stand, else INCENSE_PLANT_MS later; older clients
+      // send it when planting, well into their 'pray' action by then
       const r = remotes.get(i)
-      const late = r?.anim === 'pray' && performance.now() / 1000 - r.actionStart > 1.5
-      const delay = late ? 0 : INCENSE_PLANT_MS
-      if (!late) heldIncense.set(i, { count: ev.d.c, until: toLocalTime(ev.at) + delay })
-      useShared.setState({ incense: [...s.incense, incenseOf(ev, undefined, delay)].slice(-cap('incense')) })
-      if (late) knockMo(true, { x: BURNER.x, y: 1.4, z: BURNER.z, ref: 4 })
-      else setTimeout(() => knockMo(true, { x: BURNER.x, y: 1.4, z: BURNER.z, ref: 4 }), delay)
+      const rite = ev.d.s === 1
+      const late = !rite && r?.anim === 'pray' && performance.now() / 1000 - r.actionStart > 1.5
+      const delay = late ? 0 : rite ? INCENSE_RITE_PLANT_MS : INCENSE_PLANT_MS
+      // where their hands will plant it: in front of where they stand now (they are at the burner already)
+      const p = rite && r ? plantPoint(r.x, r.z, ev.e) : undefined
+      const knock = () => knockMo(true, { x: BURNER.x, y: 1.4, z: BURNER.z, ref: 4 })
+      if (!late) {
+        clearTimeout(heldIncense.get(i)?.knock)
+        heldIncense.set(i, { e: ev.e, count: ev.d.c, until: toLocalTime(ev.at) + delay, rite, p, knock: window.setTimeout(knock, delay) })
+      } else knock()
+      useShared.setState({ incense: [...s.incense, incenseOf(ev, undefined, delay, p)].slice(-cap('incense')) })
       break
     }
     case 'bell':
@@ -214,6 +256,7 @@ export function applyEvent(i: string, ev: SharedEvent) {
 export function clearShared() {
   for (const id of [...chants.keys()]) stopChant(id)
   useShared.setState({ lanterns: [], ribbons: [], incense: [] })
+  for (const h of heldIncense.values()) clearTimeout(h.knock)
   heldIncense.clear()
 }
 
@@ -299,7 +342,9 @@ export function remoteSticks(own: IncenseStick[], incense: RemoteIncense[]): Inc
       while (slot < MAX_STICKS && used.has(slot)) slot++
       if (slot >= MAX_STICKS) return out
       used.add(slot)
-      out.push({ id: `${x.e}-${n}`, litAt: x.at + n * STICK_STAGGER_MS, slot, plantAt: x.at })
+      const stick: IncenseStick = { id: `${x.e}-${n}`, litAt: x.at + n * STICK_STAGGER_MS, slot, plantAt: x.at }
+      if (x.p) stick.at = bundleStick(x.p, n, x.count)
+      out.push(stick)
     }
   }
   return out

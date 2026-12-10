@@ -11,8 +11,9 @@ import { useStore } from '../store'
 import { poseVisitor } from './visitorPose'
 import { robeColor, robeMaterial } from './robes'
 import { useNet } from '../net/store'
-import { INCENSE_PLANT_MS } from '../net/protocol'
 import { FixedIncense, showFixedSticks, useHeldIncense } from './character/HeldIncense'
+import { ASH_Y, RITE_PLANT, ritePose } from '../lib/incenseRite'
+import { BURNER } from '../lib/layout'
 
 const WALK_SPEED = 2.3
 const GRAVITY = 18
@@ -106,7 +107,14 @@ function TargetMarker() {
 
 /** Incense sticks in the visitor's hands: from lighting them until they are planted in the burner. */
 function heldSticks() {
-  return player.action === 'pray' && now() - player.actionStart < INCENSE_PLANT_MS / 1000 ? player.incenseCount : 0
+  return player.action === 'pray' && player.rite && !player.rite.planted ? player.incenseCount : 0
+}
+
+/** World point on the ash where the visitor's sticks go in (the incense rite). */
+const plantAt = new THREE.Vector3()
+function ritePlant() {
+  const r = player.rite
+  return r ? plantAt.set(BURNER.x + r.plant[0], BURNER.y + ASH_Y, BURNER.z + r.plant[1]) : null
 }
 
 /** The visitor the user controls: click/tap to walk, or WASD / arrow keys. */
@@ -130,10 +138,21 @@ export function Player() {
   }, [spec])
   // incense sticks in the skinned character's hands (see heldSticks)
   const held = useHeldIncense(spec?.incense)
-  const onPose = (model: THREE.Object3D) => held.place(model, heldSticks())
+  const plantHold = useMemo(() => ({ at: new THREE.Vector3(), reach: 0, upright: 0 }), [])
+  const onPose = (model: THREE.Object3D) => {
+    const n = heldSticks()
+    const at = n ? ritePlant() : null
+    if (!at) return held.place(model, n)
+    const pose = ritePose(now() - player.actionStart)
+    plantHold.at.copy(at).y += pose.lift
+    plantHold.reach = pose.reach
+    plantHold.upright = pose.upright
+    held.place(model, n, plantHold)
+  }
   const moveSpeed = useRef(0) // m/s, so the walk clip's steps match the movement
   const animState = useMemo(
     () => (): CharacterState => {
+      if (player.action === 'pray' && player.rite) return { state: 'pray', rite: { t: now() - player.actionStart, plant: ritePlant() } }
       if (player.action !== 'none') return { state: player.action as AnimState, duration: player.actionUntil - player.actionStart }
       return player.moving ? { state: 'walk', speed: moveSpeed.current } : { state: 'idle' }
     },
@@ -171,8 +190,15 @@ export function Player() {
     const s = st.current
     const t = now()
 
+    // the incense rite: the sticks go into the burner on time, or at once when the visitor walks off before
+    const rite = player.rite
+    if (rite && !rite.planted && (player.action !== 'pray' || t - player.actionStart >= RITE_PLANT)) {
+      rite.planted = true
+      rite.onPlant()
+    }
     // finish timed actions
     if (player.action !== 'none' && player.action !== 'sit' && t > player.actionUntil) clearAction()
+    if (rite?.planted && player.action !== 'pray') player.rite = null
 
     // keyboard / joystick input, relative to the camera
     let kx = 0
@@ -193,7 +219,14 @@ export function Player() {
     let mx = 0
     let mz = 0
     if (kx || kz) {
-      if (player.action !== 'none') clearAction()
+      if (player.action !== 'none') {
+        clearAction()
+        // walking off mid-rite: the sticks go into the burner now
+        if (player.rite && !player.rite.planted) {
+          player.rite.planted = true
+          player.rite.onPlant()
+        }
+      }
       player.target = null
       player.waypoints = []
       camera.getWorldDirection(camDir)

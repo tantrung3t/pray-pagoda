@@ -11,7 +11,7 @@ The animation clips are in `public/characters/` (Mixamo, FBX Binary, Without Ski
 |---|---|---|---|
 | idle   | `idle.fbx`     | 9.9 s  | loops |
 | walk   | `walking.fbx`  | 0.97 s | loops, in place (Mixamo *In Place*, 29 frames); rate follows the walking speed (`walkSpeed`) |
-| pray   | `praying.fbx`  | 6.7 s  | once (kneels on one knee, joins hands, lowers them), sped up to fit the 5.5 s action |
+| pray   | `praying.fbx`  | 6.7 s  | kneels on both knees, joins hands, lowers them; the incense rite scrubs 0.4–2.0 s itself (see below) |
 | ring   | (none)         |        | falls back to `bow` (one bow fitted to the 1.6 s action), then `pray` |
 | bow    | `bowing.fbx`   | 2.75 s | standing bow; loops, retimed so three bows fill the 9 s action |
 | sit    | `sitting.fbx`  | single pose | cross-legged on the ground, held |
@@ -189,17 +189,40 @@ Models:
   - `toon: true`; about 13.4k triangles, 0.25 MB. The speech bubble sits at 1.55 m (sweeper) and 1.15 m
     (reader). Without the model (or while it loads) the procedural novice figure is used.
 - **Incense in the hands** (`src/scene/character/HeldIncense.tsx`): while lighting incense ("Thắp nhang") the
-  visitor holds the 1, 3 or 5 sticks chosen in the panel: thin sticks of 0.33 m (a red handle end, a dark
-  body, a glowing tip that flickers, a faint two-sprite smoke wisp), slightly fanned. They are placed every
-  frame from the pose (`onPose`): at the right hand's grip (`mixamorig:RightHand` to `HandMiddle1`), between
-  both palms once they are joined, held nearly upright; the same code fits Nam, Nữ and Chibi, and a model
-  can be fine-tuned with `"incense": {"along": m, "out": m}` in its manifest entry (none needs it now). The
-  procedural figure holds fixed sticks at its joined hands. They show from the start of the `pray` action
-  until the offering is planted in the burner, 3.2 s later (`INCENSE_PLANT_MS`), when the burner's sticks
-  appear. Geometry and materials are shared, no lights. Online, the `incense` event is now sent when the
-  lighting starts (its payload unchanged) and the other clients plant it 3.2 s later, showing the sticks in
-  that visitor's hands meanwhile; an event from an older client (sent at planting, while its sender is
-  already praying) is planted at once.
+  visitor holds the 1, 3 or 5 sticks chosen in the panel: thin sticks of 0.46 m, the same as in the burner (a red handle end, a dark
+  body, a glowing tip that flickers, a faint two-sprite smoke wisp), slightly fanned across the palms. They are
+  placed every frame from the pose (`onPose`): at the right hand's grip (`mixamorig:RightHand` to
+  `HandMiddle1`), between both palms once they are joined, held nearly upright; a model can be fine-tuned with
+  `"incense": {"along": m, "out": m}` in its manifest entry (none needs it now). The procedural figure holds
+  fixed sticks at its joined hands. Geometry and materials are shared, no lights.
+- **The incense rite** (`src/lib/incenseRite.ts` for the timing and geometry, `src/scene/character/riteRig.ts`
+  for the arms): the incense spot is 1.05 m from the burner's centre (the burner's collider is now 0.7 m, the pedestal's half width, so the visitor can stand this close); after
+  "Thắp" the visitor walks there first if needed, faces the burner and then, in 11.3 s:
+
+  | time (s) | |
+  |---|---|
+  | 0 – 0.9 | the match is struck, the palms join around the lit sticks (0.45 s) and rise before the face |
+  | 0.95 – 2.45 | kneels on both knees (`praying.fbx` 0.4 → 2.0 s, scrubbed by the game) |
+  | 2.6 – 7.1 | three bows (*vái 3 lần*), 1.5 s each: bend 0.55 rad and nod 0.3 rad, the raised incense following the chest |
+  | 7.25 – 8.55 | stands up (the same clip backwards) |
+  | 8.6 – 9.45 | leans over the bowl (0.62 rad) and reaches with both hands; the sticks turn upright just above the ash |
+  | 9.5 – 10.0 | pushes them 3.5 cm into the ash; at 10.0 s (`INCENSE_RITE_PLANT_MS`) the sticks leave the hands and the burner's sticks appear at the same place, fanned the same way |
+  | 10.25 – 11.3 | the hands return to the sides |
+
+  While it runs the camera swings gently round to a three-quarter view from behind (closer, 2.6–4 m), unless
+  the user turns it. The body is `praying.fbx` with its time set by the rite (kneel, hold, stand), the bows and the lean are the
+  procedural bend and nod; the arms take `praying.fbx`'s joined-palms pose (3.0 s in), then a two-bone IK of
+  both arms moves the joined hands (keeping their offsets, the elbows down and out) before the face (scaled by
+  the head's size) or over the plant point, and the hands are turned so the fingers, and the sticks, point up.
+  The sticks are planted at 0.43 m from the burner's centre on the visitor's side (the ash is 0.46 m wide),
+  shifted up to 5 cm sideways by the offering's id; if a model's arms are too short the joined hands stop
+  short and the sticks are drawn the rest of the way; the burner's sticks keep that place and the fan (`IncenseStick.at`), older
+  ones and those of a late joiner stand at their slots. Walking off during the rite ends it and plants the
+  sticks at once. Online, the `incense` event is sent when the sticks are lit, with `s: 1`; other clients play
+  the same rite on that visitor (their `pray` state and its time) with the plant point computed from where
+  they stand, plant the sticks 10 s after lighting and at once if the visitor walks off. Events without `s`
+  (older tabs) keep the old behaviour (3.2 s, or at once for the oldest clients, which sent it when
+  planting); an older tab seeing a rite plants it after 3.2 s.
 - **Choosing the visitor**: `visitor_<model>` is used, else a generic `visitor` entry, else another
   model; without any, the procedural figure stays. The procedural figure is also shown while the model
   loads and if it fails.

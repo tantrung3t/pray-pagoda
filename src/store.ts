@@ -4,6 +4,7 @@ import type { ZoneId } from './lib/zones'
 import type { TimeMode } from './lib/world'
 import { defaultQuality, type Quality } from './lib/quality'
 import type { Grade } from './lib/grade'
+import { bundleStick } from './lib/incenseRite'
 import { BURN_MS, LANTERN_LIFE_MS, STICK_STAGGER_MS, WISH_SLOTS, type LanternColor } from './net/protocol'
 
 // one incense stick burns for 20 minutes; a flower lantern drifts out of sight in ~4 minutes
@@ -18,6 +19,11 @@ export interface IncenseStick {
   eid?: string
   /** not shown before this time (ms): another visitor's stick still in their hands */
   plantAt?: number
+  /**
+   * where the visitor's hands planted it, relative to the burner's centre, and its lean (x, z, rotation
+   * about x, about z; see bundleStick in src/lib/incenseRite.ts); without it the stick stands at its slot
+   */
+  at?: [number, number, number, number]
 }
 
 export interface Offering {
@@ -88,8 +94,11 @@ interface State {
   setNearZone: (z: ZoneId | null) => void
   setSitting: (on: boolean) => void
   setPanel: (p: Panel) => void
-  /** `avoid`: burner slots taken by other visitors' sticks (used only when no other slot is free) */
-  lightIncense: (count: number, intention: string, wish: string, eid?: string, avoid?: Set<number>) => void
+  /**
+   * `avoid`: burner slots taken by other visitors' sticks (used only when no other slot is free); `plant`:
+   * where the hands planted the bundle (burner-local x, z), else the sticks stand at their slots
+   */
+  lightIncense: (count: number, intention: string, wish: string, eid?: string, avoid?: Set<number>, plant?: [number, number]) => void
   pruneIncense: () => void
   ringBell: () => void
   releaseLantern: (color: LanternColor, wish: string, eid?: string) => FlowerLantern
@@ -133,7 +142,7 @@ export const useStore = create<State>()(
       setSitting: (sitting) => set({ sitting }),
       setPanel: (panel) => set({ panel }),
 
-      lightIncense: (count, intention, wish, eid, avoid) => {
+      lightIncense: (count, intention, wish, eid, avoid, plant) => {
         get().pruneIncense()
         const now = Date.now()
         const used = new Set(get().incense.map((s) => s.slot))
@@ -145,6 +154,7 @@ export const useStore = create<State>()(
             used.add(slot)
             const stick: IncenseStick = { id: `${now}-${slot}`, litAt: now + sticks.length * STICK_STAGGER_MS, slot }
             if (eid) stick.eid = eid
+            if (plant) stick.at = bundleStick(plant, sticks.length, count)
             sticks.push(stick)
           }
         }

@@ -12,6 +12,8 @@ import { assetManager, ktx2Loader } from '../pbr'
 import { assetUrl } from '../../lib/assetUrl'
 import type { VisitorModel } from '../../net/protocol'
 import type { IncenseHold } from './HeldIncense'
+import { ARM_BONE, RiteRig } from './riteRig'
+import { ritePose } from '../../lib/incenseRite'
 
 /** Animation states used by the game. */
 export type AnimState = 'idle' | 'walk' | 'pray' | 'bow' | 'sit' | 'crouch' | 'toss' | 'ring' | 'talk' | 'sweep' | 'read'
@@ -195,9 +197,6 @@ function retarget(clip: THREE.AnimationClip, src: THREE.Object3D, dst: THREE.Obj
   return new THREE.AnimationClip(clip.name, clip.duration, tracks)
 }
 
-/** Bones of the shoulders, arms and hands (fingers included), as track node names ("mixamorigLeftForeArm"). */
-const ARM_BONE = /(Left|Right)(Shoulder|Arm|ForeArm|Hand\w*)$/
-
 /** `base` with the arm bones' rotations replaced by constant tracks: `arms` sampled at time `at` (s). */
 function withArmsPose(base: THREE.AnimationClip, arms: THREE.AnimationClip, at: number) {
   const isArm = (t: THREE.KeyframeTrack) => ARM_BONE.test(THREE.PropertyBinding.parseTrackName(t.name).nodeName)
@@ -306,6 +305,11 @@ export interface CharacterState {
   bend?: number
   /** forward tilt of the head in radians, added on top of the clip (e.g. a nod) */
   nod?: number
+  /**
+   * the incense rite (src/lib/incenseRite.ts), with `state` 'pray': `t` seconds into it, `plant` the world
+   * point on the ash where the sticks go in. Plays praying.fbx at the rite's pace with the arms posed on top.
+   */
+  rite?: { t: number; plant: THREE.Vector3 | null }
 }
 
 /** Bones that carry the procedural bend and nod, and each one's share of it. */
@@ -438,9 +442,12 @@ function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: Chara
     const bend = pick(BEND_BONES)
     const nod = pick(NOD_BONES)
     // each tilted bone's rotation as the clip left it, saved before the tilt so the next frame can restore it
-    const clipPose = [...bend, ...nod].map(([bone]) => ({ bone, q: new THREE.Quaternion() }))
-    return { bend, nod, clipPose }
-  }, [object])
+    const clipPose = [...bend, ...nod].map(([bone]): { bone: THREE.Object3D; q: THREE.Quaternion } => ({ bone, q: new THREE.Quaternion() }))
+    // the incense rite's arms (built in the rest pose, before the mixer has run); its bones are restored too
+    const rite = new RiteRig(object, asset.clips.pray)
+    const ritePose = [...clipPose, ...rite.bones.map((bone) => ({ bone, q: new THREE.Quaternion() }))]
+    return { bend, nod, clipPose, rite, ritePose }
+  }, [object, asset])
   /** the clipPose whose bones carry last frame's tilt (null: none); tied to it so a new model is never restored from an old one */
   const tilted = useRef<typeof pitchBones.clipPose | null>(null)
   const current = useRef<AnimState | null>(null)
@@ -452,8 +459,20 @@ function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: Chara
     }
   }, [mixer])
 
+  /** whether the incense rite drove the 'pray' clip last frame */
+  const riteOn = useRef(false)
+
   useFrame((_, dt) => {
-    const { state, speed = 1, duration, bend = 0, nod = 0 } = getState()
+    const st = getState()
+    const { state, speed = 1, duration } = st
+    const rite = st.rite && state === 'pray' && actions.pray && pitchBones.rite.ok ? ritePose(st.rite.t) : null
+    const bend = rite ? rite.bend : (st.bend ?? 0)
+    const nod = rite ? rite.nod : (st.nod ?? 0)
+    // entering or leaving the rite restarts the clip (the rite sets its time itself)
+    if (!!rite !== riteOn.current) {
+      riteOn.current = !!rite
+      if (current.current === 'pray') current.current = null
+    }
     // fall back to a related clip when the exact one was not supplied
     const resolved: AnimState = actions[state] ? state : (FALLBACK[state]?.find((f) => actions[f]) ?? (state === 'walk' || !actions.idle ? state : 'idle'))
     if (resolved !== current.current) {
@@ -478,13 +497,23 @@ function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: Chara
       for (const { bone, q } of tilted.current) bone.quaternion.copy(q)
       tilted.current = null
     }
+    if (rite && actions.pray) {
+      // praying.fbx scrubbed by the rite: kneel down, hold, stand up again
+      actions.pray.timeScale = 0
+      actions.pray.time = rite.body
+    }
     mixer.update(dt)
-    if (bend || nod) {
-      for (const { bone, q } of pitchBones.clipPose) q.copy(bone.quaternion)
-      tilted.current = pitchBones.clipPose
+    if (bend || nod || rite) {
+      const saved = rite ? pitchBones.ritePose : pitchBones.clipPose
+      for (const { bone, q } of saved) q.copy(bone.quaternion)
+      tilted.current = saved
       object.updateMatrixWorld(true)
       if (bend) addPitch(object, pitchBones.bend, bend)
       if (nod) addPitch(object, pitchBones.nod, nod)
+      if (rite) {
+        object.updateMatrixWorld(true)
+        pitchBones.rite.apply(rite, st.rite!.plant)
+      }
     }
     onPose?.(object)
   })

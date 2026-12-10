@@ -15,9 +15,11 @@ import { remotes } from '../net/remotes'
 import { sendState } from '../net/connection'
 import { setListener } from '../lib/audio'
 import { now, player } from '../lib/player'
-import { INCENSE_PLANT_MS, lookModel, type Anim } from '../net/protocol'
-import { heldIncense } from '../net/shared'
+import { INCENSE_PLANT_MS, INCENSE_RITE_PLANT_MS, lookModel, type Anim } from '../net/protocol'
+import { heldIncense, plantNow, type HeldOffering } from '../net/shared'
 import { FixedIncense, showFixedSticks, useHeldIncense } from './character/HeldIncense'
+import { ASH_Y, RITE_END, ritePose } from '../lib/incenseRite'
+import { BURNER } from '../lib/layout'
 
 const NAME_Y = 1.98
 const BUBBLE_Y = 2.5
@@ -32,6 +34,21 @@ const SKINNED_BAND = 3
 const camPos = new THREE.Vector3()
 const camDir = new THREE.Vector3()
 
+/** Another visitor's incense rite under way (they are in its 'pray' state), if any. */
+function riteOf(id: string): HeldOffering | null {
+  const r = remotes.get(id)
+  const h = heldIncense.get(id)
+  if (!r || !h?.rite || r.anim !== 'pray') return null
+  // ended (or a later 'pray' from an older tab without the rite)
+  const t = Date.now()
+  return t < h.until + (RITE_END * 1000 - INCENSE_RITE_PLANT_MS) + 2000 ? h : null
+}
+
+/** World point on the ash where another visitor's rite plants the sticks. */
+function plantOf(h: HeldOffering, out: THREE.Vector3) {
+  return h.p ? out.set(BURNER.x + h.p[0], BURNER.y + ASH_Y, BURNER.z + h.p[1]) : null
+}
+
 /**
  * Incense sticks another visitor holds: from their `incense` event (sent when they light it) until the
  * sticks are planted. Clients before INCENSE_PLANT_MS send the event only when planting: while such a
@@ -42,6 +59,7 @@ function heldSticks(id: string) {
   if (!r || r.anim !== 'pray') return 0
   const h = heldIncense.get(id)
   const t = Date.now()
+  if (h?.rite) return t < h.until && riteOf(id) ? h.count : 0
   if (h && t < h.until && t > h.until - INCENSE_PLANT_MS - 2000) return h.count
   return !h || t > h.until + 2000 ? (now() - r.actionStart < INCENSE_PLANT_MS / 1000 ? 3 : 0) : 0
 }
@@ -109,20 +127,41 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
   const [near, setNear] = useState(true)
   // incense sticks in their hands while they light incense
   const held = useHeldIncense(spec?.incense)
-  const onPose = (model: THREE.Object3D) => held.place(model, heldSticks(id))
-  const getState = useMemo(
-    () => (): CharacterState => {
+  const plant = useMemo(() => ({ at: new THREE.Vector3(), reach: 0, upright: 0 }), [])
+  const onPose = (model: THREE.Object3D) => {
+    const n = heldSticks(id)
+    const h = n ? riteOf(id) : null
+    const r = remotes.get(id)
+    if (!h || !r || !plantOf(h, plant.at)) return held.place(model, n)
+    const pose = ritePose(now() - r.actionStart)
+    plant.at.y += pose.lift
+    plant.reach = pose.reach
+    plant.upright = pose.upright
+    held.place(model, n, plant)
+  }
+  const getState = useMemo(() => {
+    const at = new THREE.Vector3()
+    return (): CharacterState => {
       const r = remotes.get(id)
-      return r ? { state: r.anim as AnimState, speed: r.speed } : { state: 'idle' }
-    },
-    [id],
-  )
+      if (!r) return { state: 'idle' }
+      // their incense rite, played here at the same pace
+      const h = riteOf(id)
+      if (h) return { state: 'pray', rite: { t: now() - r.actionStart, plant: plantOf(h, at) } }
+      return { state: r.anim as AnimState, speed: r.speed }
+    }
+  }, [id])
 
   useFrame(({ camera }, dt) => {
     const r = remotes.get(id)
     const g = root.current
     if (!r || !g) return
     r.update(performance.now(), Math.min(dt, 0.25))
+    // their incense rite: once seen, leaving it before planting puts the sticks in the burner at once
+    const h = heldIncense.get(id)
+    if (h?.rite && Date.now() < h.until) {
+      if (r.anim === 'pray') h.seen = true
+      else if (h.seen) plantNow(id)
+    }
     g.position.set(r.x, r.y, r.z)
     g.rotation.y = r.yaw
     const anim = r.anim
