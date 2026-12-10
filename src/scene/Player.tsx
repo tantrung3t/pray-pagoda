@@ -125,15 +125,14 @@ export function Player() {
   const [sitting, setSitting] = useState(false)
   const st = useRef({ phase: 0, stuck: 0, zoneTimer: 0 })
   const camDir = useMemo(() => new THREE.Vector3(), [])
-  // skinned character from public/characters/characters.json (the model chosen on the start screen), if provided
+  // skinned character from public/characters/characters.json (the chibi visitor), if provided
   const [manifest, setManifest] = useState<CharacterManifest>({})
   useEffect(() => {
     loadManifest().then(setManifest)
   }, [])
-  const model = useNet((n) => n.model)
-  const spec = useMemo(() => visitorSpec(manifest, model), [manifest, model])
+  const spec = useMemo(() => visitorSpec(manifest), [manifest])
   useEffect(() => {
-    // the camera looks at the chest/head of the chosen model (lower for the chibi)
+    // the camera looks at the chest/head of the model (CharacterSpec.eye)
     player.eye = spec?.eye ?? 1.3
   }, [spec])
   // incense sticks in the skinned character's hands (see heldSticks)
@@ -358,7 +357,7 @@ export function Player() {
       </RigidBody>
       <group ref={root}>
         {spec ? (
-          <CharacterBoundary key={model} fallback={figure}>
+          <CharacterBoundary fallback={figure}>
             <Suspense fallback={figure}>
               <AnimatedCharacter spec={spec} getState={animState} fallback={figure} tint={look === null ? undefined : robeColor(look)} onPose={onPose} />
             </Suspense>

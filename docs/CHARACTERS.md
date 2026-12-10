@@ -72,7 +72,11 @@ Models:
   chest: his `talk` clip is `idle.fbx+arms:praying.fbx@3.7`, the idle clip with the shoulders, arms and
   hands held in the pose `praying.fbx` has 3.7 s in (standing, not kneeling; no gestures). It walks with `walking.fbx`
   (`walkSpeed` 1.55 m/s, as on `visitor_male`; the abbot's 0.5 m/s plays it at about 0.32x).
-- **Visitor, male** (`visitor_male.glb`, the player character "Nam"): the user's rigged Mixamo body
+- **Retired player models**: the male and female visitors below ("Nam", "Nữ") are no longer used: every
+  player is the chibi. Their files (`visitor_male.glb`, `visitor_female.glb`) are still in
+  `public/characters/` but nothing in the manifest refers to them any more; the notes are kept for reference
+  (the abbot is built on the male visitor's body).
+- **Visitor, male** (retired; `visitor_male.glb`, formerly the player character "Nam"): the user's rigged Mixamo body
   (naked, T-pose, 65 `mixamorig*` bones) dressed in Blender (headless, scripts outside the repository) in
   an *áo tràng*, the lay Buddhist's robe, made for this body rather than taken from another model:
   - the body is scaled to 1.70 m, feet at 0, facing -Y in Blender (+z in the game);
@@ -108,10 +112,8 @@ Models:
   - glTF-Transform: WebP textures, scene-wide quantization, meshopt. About 21k triangles, 0.27 MB.
   It has no clip of its own: `idle.fbx` is used for idle. All the player's clips (idle, walk, pray,
   bow, sit, crouch, toss, talk) were checked in Blender and in the game.
-- **Visitor, female** (`visitor_female.glb`, "Nữ"): a Mixamo character downloaded *With Skin* with its
-  "Standing Idle" clip, kept as `#idle`. The player picks a model on the start screen ("Nhân vật: Nam /
-  Nữ / Chibi", also in the ⚙️ menu); the choice is stored with the name under `chua-ao-net` (src/net/store.ts,
-  `model`). Conversion (scripts outside the repository):
+- **Visitor, female** (retired; `visitor_female.glb`, formerly "Nữ"): a Mixamo character downloaded *With
+  Skin* with its "Standing Idle" clip, kept as `#idle`. Conversion (scripts outside the repository):
   - three.js FBXLoader in Node; FBXLoader nests a duplicate bone for every extra skinned mesh that uses
     it, so the converter keeps one bone per name, remaps every mesh's skin indices to that single
     skeleton and merges the meshes per material: `body` (skin, trousers, shoes, zip), `shirt` (separate
@@ -122,7 +124,7 @@ Models:
     quantization volume, so the three meshes keep one skin), meshopt; WebP textures: 2048 px base colour
     (from 4096), 1024 px normal map, 1024 px hair (RGBA, alpha-tested at 0.4, double-sided). Matte:
     roughness 0.8, metalness 0; the specular and gloss maps are dropped. About 1.07 MB, from a 53 MB FBX.
-- **Visitor, chibi** (`visitor_chibi.glb`, "Chibi"): a cute, stylised version of the male lay visitor with
+- **Visitor, chibi** (`visitor_chibi.glb`, manifest key `visitor_chibi`; every player): a cute, stylised version of the male lay visitor with
   a chibi head, made from scratch in Blender (headless, scripts outside the repository), not by deforming
   a realistic body:
   - proportions: as tall as the abbot (1.70 m) with adult legs and torso and a big round head (about
@@ -223,17 +225,18 @@ Models:
   they stand, plant the sticks 10 s after lighting and at once if the visitor walks off. Events without `s`
   (older tabs) keep the old behaviour (3.2 s, or at once for the oldest clients, which sent it when
   planting); an older tab seeing a rite plants it after 3.2 s.
-- **Choosing the visitor**: `visitor_<model>` is used, else a generic `visitor` entry, else another
-  model; without any, the procedural figure stays. The procedural figure is also shown while the model
-  loads and if it fails.
+- **The visitor**: `visitor_chibi` is used, else a generic `visitor` entry; without either, the procedural
+  figure stays. The procedural figure is also shown while the model loads and if it fails. There is no
+  model choice any more (the start screen and the ⚙️ menu offered "Nhân vật: Nam / Nữ / Chibi"); a choice
+  saved by an earlier visit under `chua-ao-net` is ignored.
 - **Online**, the shirt material's colour is replaced by the visitor's robe colour (`look`; its texture and
   vertex colours stay), for the local player and for the others. Tinted materials are shared per colour; geometry and textures are shared by all.
-- **Multiplayer**: the model travels in the `join` look (`packLook`: robe + 10 × model index, 0 male,
-  1 female, 2 chibi; old clients' 0–9 mean male, and an old client or server maps an index it does not
-  know, such as the chibi's 20–29, to male) and the server keeps only whitelisted values (`cleanLook`). Other visitors are rendered
-  with `AnimatedCharacter` (their replicated animation state; one mixer each) within 35 m of the camera
-  and as the procedural figure beyond. A model changed in the ⚙️ menu while online is seen by the others
-  after the next connection (reload / rejoin).
+- **Multiplayer**: the `join` look still packs a model (`packLook`: robe + 10 × model index, 0 male,
+  1 female, 2 chibi; the server keeps only whitelisted values, `cleanLook`). Clients always send the chibi
+  (`PLAYER_MODEL`, 20–29), so older tabs that still know the chibi show it, and draw every other visitor as
+  the chibi whatever index they send (an older tab may still send male or female). Other visitors are
+  rendered with `AnimatedCharacter` (their replicated animation state; one mixer each) within 35 m of the
+  camera and as the procedural figure beyond.
 
 ## 1. Get the files from Mixamo (free, needs an Adobe account)
 

@@ -15,7 +15,7 @@ import { remotes } from '../net/remotes'
 import { sendState } from '../net/connection'
 import { setListener } from '../lib/audio'
 import { now, player } from '../lib/player'
-import { INCENSE_PLANT_MS, INCENSE_RITE_PLANT_MS, lookModel, type Anim } from '../net/protocol'
+import { INCENSE_PLANT_MS, INCENSE_RITE_PLANT_MS, type Anim } from '../net/protocol'
 import { heldIncense, plantNow, type HeldOffering } from '../net/shared'
 import { FixedIncense, showFixedSticks, useHeldIncense } from './character/HeldIncense'
 import { ASH_Y, RITE_END, ritePose } from '../lib/incenseRite'
@@ -117,13 +117,12 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
   const tag = useRef<HTMLDivElement>(null)
   const rig = useMemo(newRig, [])
   const [sitting, setSitting] = useState(false)
-  // the model this visitor chose, driven by their replicated animation state
+  // the visitors' character (the chibi, whatever model an older tab announces), driven by their replicated animation state
   const [manifest, setManifest] = useState<CharacterManifest>({})
   useEffect(() => {
     loadManifest().then(setManifest)
   }, [])
-  const model = lookModel(look)
-  const spec = useMemo(() => visitorSpec(manifest, model), [manifest, model])
+  const spec = useMemo(() => visitorSpec(manifest), [manifest])
   const [near, setNear] = useState(true)
   // incense sticks in their hands while they light incense
   const held = useHeldIncense(spec?.incense)
@@ -189,7 +188,7 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
   return (
     <group ref={root}>
       {spec && near ? (
-        <CharacterBoundary key={model} fallback={figure}>
+        <CharacterBoundary fallback={figure}>
           <Suspense fallback={figure}>
             <AnimatedCharacter spec={spec} getState={getState} fallback={figure} tint={robeColor(look)} onPose={onPose} />
           </Suspense>

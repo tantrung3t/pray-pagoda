@@ -10,7 +10,6 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { assetManager, ktx2Loader } from '../pbr'
 import { assetUrl } from '../../lib/assetUrl'
-import type { VisitorModel } from '../../net/protocol'
 import type { IncenseHold } from './HeldIncense'
 import { ARM_BONE, RiteRig } from './riteRig'
 import { ritePose } from '../../lib/incenseRite'
@@ -45,14 +44,11 @@ export interface CharacterSpec {
   animations: Partial<Record<AnimState, string>>
 }
 
-export type CharacterManifest = Partial<Record<'visitor' | 'visitor_male' | 'visitor_female' | 'visitor_chibi' | 'abbot' | 'novice', CharacterSpec>>
+export type CharacterManifest = Partial<Record<'visitor' | 'visitor_chibi' | 'abbot' | 'novice', CharacterSpec>>
 
-/** Player models the user can choose between ("Nhân vật: Nam / Nữ / Chibi"). */
-export type { VisitorModel }
-
-/** The visitor character for a chosen model: `visitor_<model>`, else the generic `visitor` entry, else another model. */
-export function visitorSpec(m: CharacterManifest, model: VisitorModel): CharacterSpec | undefined {
-  return m[`visitor_${model}`] ?? m.visitor ?? m[model === 'male' ? 'visitor_female' : 'visitor_male'] ?? m.visitor_female
+/** The visitors' character (every player is the chibi): `visitor_chibi`, else a generic `visitor` entry. */
+export function visitorSpec(m: CharacterManifest): CharacterSpec | undefined {
+  return m.visitor_chibi ?? m.visitor
 }
 
 let toonRamp: THREE.DataTexture | null = null

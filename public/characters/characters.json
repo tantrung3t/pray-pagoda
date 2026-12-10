@@ -11,36 +11,6 @@
       "talk": "idle.fbx+arms:praying.fbx@3.7"
     }
   },
-  "visitor_male": {
-    "model": "visitor_male.glb",
-    "height": 1.7,
-    "walkSpeed": 1.55,
-    "animations": {
-      "idle": "idle.fbx",
-      "walk": "walking.fbx",
-      "pray": "praying.fbx",
-      "bow": "bowing.fbx",
-      "sit": "sitting.fbx",
-      "crouch": "kneeling.fbx",
-      "toss": "throwing.fbx",
-      "talk": "talking.fbx"
-    }
-  },
-  "visitor_female": {
-    "model": "visitor_female.glb",
-    "height": 1.6,
-    "walkSpeed": 1.4,
-    "animations": {
-      "idle": "visitor_female.glb#idle",
-      "walk": "walking.fbx",
-      "pray": "praying.fbx",
-      "bow": "bowing.fbx",
-      "sit": "sitting.fbx",
-      "crouch": "kneeling.fbx",
-      "toss": "throwing.fbx",
-      "talk": "talking.fbx"
-    }
-  },
   "visitor_chibi": {
     "model": "visitor_chibi.glb",
     "height": 1.7,

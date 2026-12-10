@@ -18,6 +18,7 @@ import {
   cleanName,
   newEventId,
   packLook,
+  PLAYER_MODEL,
   type Anim,
   type ClientMessage,
   type EventData,
@@ -128,7 +129,7 @@ function open() {
 
   sock.onopen = () => {
     const s = useNet.getState()
-    sock.send(JSON.stringify({ t: 'join', v: PROTOCOL_VERSION, n: s.name, l: packLook(s.look, s.model) } satisfies ClientMessage))
+    sock.send(JSON.stringify({ t: 'join', v: PROTOCOL_VERSION, n: s.name, l: packLook(s.look, PLAYER_MODEL) } satisfies ClientMessage))
   }
   sock.onmessage = (e) => {
     if (sock !== ws) return

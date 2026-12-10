@@ -94,7 +94,7 @@ Client → server:
 
 | Message | Meaning |
 | --- | --- |
-| `{"t":"join","v":2,"n":name,"l":look}` | first message; `v` is the protocol version (1 or 2), `l` the look: robe colour 0–9 + 10 × model (0 male, 1 female), so 0–19; the server keeps only whitelisted values (`cleanLook`) |
+| `{"t":"join","v":2,"n":name,"l":look}` | first message; `v` is the protocol version (1 or 2), `l` the look: robe colour 0–9 + 10 × model (0 male, 1 female, 2 chibi), so 0–29; clients now always send the chibi (20–29) and draw everyone as the chibi; the server keeps only whitelisted values (`cleanLook`) |
 | `{"t":"s","x","y","z","r","a","k"?,"ts"}` | own state: position (cm), yaw `r` (0.01 rad), animation `a` (`idle walk pray bow sit crouch toss ring`), seconds into the current action `k`, sender clock `ts` (ms) |
 | `{"t":"c","m":text}` | chat message |
 | `{"t":"e","k":kind,"e":id,"d":data}` | a shared action (table below); `e` is an event id the sender picks (6–16 of `a-z0-9`) |
@@ -167,7 +167,7 @@ Object requests); the ping keeps the connection alive instead. `IDLE_HEARTBEAT` 
 ### Client (`src/net/`, `src/scene/RemotePlayers.tsx`, `src/ui/Chat.tsx`)
 
 - The local player is never delayed by the network: movement stays local and is only reported.
-- Other players are drawn with the character they chose (Nam / Nữ, `docs/CHARACTERS.md`), driven by their
+- Other players are drawn as the chibi visitor (every player's character, `docs/CHARACTERS.md`), driven by their
   replicated animation state, the shirt tinted with their robe colour: SkeletonUtils clones that share
   geometry, materials and textures, one AnimationMixer each, no physics. Beyond 35 m (with a ±3 m band),
   and while the model loads, they are the light procedural figure with the local player's poses
@@ -185,7 +185,7 @@ Object requests); the ping keeps the connection alive instead. `IDLE_HEARTBEAT` 
   messages, and in a collapsible log of the last 30 lines. Clicking a name tag or a name in the log mutes
   that player for this session ("Tắt tiếng").
 - The service worker never handles `/api/*` (WebSockets never pass through a service worker anyway).
-- Only the display name, robe colour and character (Nam / Nữ) are saved in the browser (`localStorage` key `chua-ao-net`).
+- Only the display name and robe colour are saved in the browser (`localStorage` key `chua-ao-net`; a character choice saved by older versions is ignored).
 
 ### Local development with multiplayer
 
