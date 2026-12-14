@@ -152,6 +152,8 @@ export function Player() {
   const animState = useMemo(
     () => (): CharacterState => {
       if (player.action === 'pray' && player.rite) return { state: 'pray', rite: { t: now() - player.actionStart, plant: ritePlant() } }
+      // the prostration before the Buddha (src/lib/prostration.ts)
+      if (player.action === 'bow') return { state: 'bow', prostrate: { t: now() - player.actionStart } }
       if (player.action !== 'none') return { state: player.action as AnimState, duration: player.actionUntil - player.actionStart }
       return player.moving ? { state: 'walk', speed: moveSpeed.current } : { state: 'idle' }
     },
@@ -316,7 +318,11 @@ export function Player() {
       s.phase += dt * 7.5 * Math.hypot(mx, mz)
     } else if (player.arriveYaw !== null && !player.target) {
       player.yaw = turnTowards(player.yaw, player.arriveYaw, Math.min(1, dt * 6))
-      if (Math.abs(Math.atan2(Math.sin(player.arriveYaw - player.yaw), Math.cos(player.arriveYaw - player.yaw))) < 0.01) player.arriveYaw = null
+      if (Math.abs(Math.atan2(Math.sin(player.arriveYaw - player.yaw), Math.cos(player.arriveYaw - player.yaw))) < 0.01) {
+        // land exactly on it (e.g. facing the Buddha to bow)
+        player.yaw = player.arriveYaw
+        player.arriveYaw = null
+      }
     }
 
     g.position.copy(player.pos)

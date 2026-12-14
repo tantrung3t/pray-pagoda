@@ -39,7 +39,8 @@ export interface IncenseRite {
 export const now = () => performance.now() / 1000
 
 export function walkTo(x: number, z: number, opts: { yaw?: number; onArrive?: () => void } = {}) {
-  if (player.action === 'sit') clearAction()
+  // sitting or prostrating: get up and go (the incense rite finishes first)
+  if (player.action === 'sit' || player.action === 'bow') clearAction()
   // follow the navigation mesh around obstacles; fall back to a straight line
   const path = findPath(player.pos, new THREE.Vector3(x, player.pos.y, z))
   if (path && path.length) {
@@ -73,6 +74,24 @@ export function doAction(action: PlayerAction, seconds: number) {
 
 export function clearAction() {
   player.action = 'none'
+}
+
+/**
+ * How the camera may frame the player's current ritual, for CameraRig: a three-quarter view `angle` radians
+ * round from straight behind (on the side the camera is already on), `dist` metres away (clamped) and
+ * `height` above the look-at point. Null when nothing is framed (the user is free to turn the camera anyway).
+ */
+export interface RitualFraming {
+  angle: number
+  dist: [min: number, max: number]
+  height: number
+}
+export function ritualFraming(): RitualFraming | null {
+  // the incense rite: the kneeling, the bows and the hands over the burner
+  if (player.action === 'pray' && player.rite) return { angle: 0.8, dist: [2.6, 4], height: 1.1 }
+  // the prostration: more from the side, so the forehead and the hands on the floor are seen
+  if (player.action === 'bow') return { angle: 1.25, dist: [2.6, 3.6], height: 0.9 }
+  return null
 }
 
 export function teleport(x: number, z: number, yaw: number) {

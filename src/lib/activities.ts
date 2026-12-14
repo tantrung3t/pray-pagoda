@@ -3,28 +3,41 @@ import { useStore } from '../store'
 import { doAction, player, walkTo } from './player'
 import { zoneById, type ActionId, type ZoneId } from './zones'
 import { npcPositions, npcTalk, type NpcId } from './npcs'
-import { knockMo, ringBell } from './audio'
+import { ringBell } from './audio'
 import { duckMusic } from './music'
 import { sendEvent } from '../net/connection'
+import { MAIN_BUDDHA, PROSTRATION_BELLS, PROSTRATION_END, yawTowards } from './prostration'
 
 /** Walk to the zone's standing spot (if any), then run `then`. */
 function goToSpot(zone: ZoneId, then: () => void) {
   const spot = zoneById(zone).spot
   if (!spot) return then()
-  const close = Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z) < 0.12
-  if (close) {
-    player.arriveYaw = spot.yaw
+  // face the spot's direction (an action started by `then` stops the turn: it is turned again afterwards)
+  const arrive = () => {
     then()
-  } else walkTo(spot.x, spot.z, { yaw: spot.yaw, onArrive: then })
+    if (!player.target && player.arriveYaw === null) player.arriveYaw = spot.yaw
+  }
+  const close = Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z) < 0.12
+  if (close) arrive()
+  else walkTo(spot.x, spot.z, { yaw: spot.yaw, onArrive: arrive })
 }
 
-/** Three prostrations before the Buddha, with bell and wooden fish. */
+/**
+ * Three prostrations before the Buddha (src/lib/prostration.ts): facing the main statue exactly, kneel on the
+ * cushion and touch the forehead to it three times, the small bell struck before each.
+ */
 function bowThreeTimes() {
-  doAction('bow', 9)
-  sendEvent('bow', {})
-  ringBell(0.5)
-  duckMusic(0.3, 9)
-  for (let i = 0; i < 3; i++) setTimeout(() => knockMo(true), 1500 + i * 3000)
+  doAction('bow', PROSTRATION_END)
+  // turn to the statue from wherever the visitor stands (smoothly, in Player.tsx; doAction stops any turn)
+  player.arriveYaw = yawTowards(player.pos.x, player.pos.z, MAIN_BUDDHA.x, MAIN_BUDDHA.z)
+  const start = player.actionStart
+  sendEvent('bow', { p: 1 })
+  duckMusic(0.3, PROSTRATION_END)
+  // the bell rings only while this prostration goes on (not after the visitor walked off)
+  for (const at of PROSTRATION_BELLS)
+    setTimeout(() => {
+      if (player.action === 'bow' && player.actionStart === start) ringBell(0.4)
+    }, at * 1000)
 }
 
 export function runAction(zone: ZoneId, action: ActionId) {

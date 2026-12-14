@@ -16,7 +16,7 @@ import { sendState } from '../net/connection'
 import { setListener } from '../lib/audio'
 import { now, player } from '../lib/player'
 import { INCENSE_PLANT_MS, INCENSE_RITE_PLANT_MS, type Anim } from '../net/protocol'
-import { heldIncense, plantNow, type HeldOffering } from '../net/shared'
+import { heldIncense, plantNow, prostrating, type HeldOffering } from '../net/shared'
 import { FixedIncense, showFixedSticks, useHeldIncense } from './character/HeldIncense'
 import { ASH_Y, RITE_END, ritePose } from '../lib/incenseRite'
 import { BURNER } from '../lib/layout'
@@ -146,6 +146,8 @@ const RemotePlayer = memo(function RemotePlayer({ id, name, look }: { id: string
       // their incense rite, played here at the same pace
       const h = riteOf(id)
       if (h) return { state: 'pray', rite: { t: now() - r.actionStart, plant: plantOf(h, at) } }
+      // their prostration before the Buddha, at the same pace (older tabs: the standing bows)
+      if (r.anim === 'bow' && prostrating(id)) return { state: 'bow', prostrate: { t: now() - r.actionStart } }
       return { state: r.anim as AnimState, speed: r.speed }
     }
   }, [id])

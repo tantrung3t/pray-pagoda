@@ -13,7 +13,7 @@ The animation clips are in `public/characters/` (Mixamo, FBX Binary, Without Ski
 | walk   | `walking.fbx`  | 0.97 s | loops, in place (Mixamo *In Place*, 29 frames); rate follows the walking speed (`walkSpeed`) |
 | pray   | `praying.fbx`  | 6.7 s  | kneels on both knees, joins hands, lowers them; the incense rite scrubs 0.4–2.0 s itself (see below) |
 | ring   | (none)         |        | falls back to `bow` (one bow fitted to the 1.6 s action), then `pray` |
-| bow    | `bowing.fbx`   | 2.75 s | standing bow; loops, retimed so three bows fill the 9 s action |
+| bow    | `bowing.fbx`   | 2.75 s | standing bow; loops (the abbot, and older tabs' bows seen online); the visitor's own "Lạy Phật" plays the prostration instead, on `praying.fbx` (see below) |
 | sit    | `sitting.fbx`  | single pose | cross-legged on the ground, held |
 | crouch | `kneeling.fbx` | 2.75 s | once, kneels down and holds the pose; fitted to the 2.2 s action |
 | toss   | `throwing.fbx` | 2.2 s  | once; fitted to the 1.3 s action (hand highest at about 0.45 s, when the ribbon is released) |
@@ -225,6 +225,36 @@ Models:
   they stand, plant the sticks 10 s after lighting and at once if the visitor walks off. Events without `s`
   (older tabs) keep the old behaviour (3.2 s, or at once for the oldest clients, which sent it when
   planting); an older tab seeing a rite plants it after 3.2 s.
+- **The prostration** ("Lạy Phật" at the altar; `src/lib/prostration.ts` for the timing, `src/scene/character/prostrationRig.ts`
+  for the pose): the visitor walks to the bowing spot (0, −12.3) if needed, turns smoothly to face the main statue
+  (yaw computed towards it from where they stand, (0, −15.7), ending exactly on it) and then, in 15 s:
+
+  | time (s) | |
+  |---|---|
+  | 0 – 0.6 | finishes turning; the palms join before the chest (*chắp tay*) |
+  | 0.6 – 1.9 | raises the joined palms to the forehead (1.2 s) and lowers them to the chest |
+  | 1.7 – 3.2 | kneels on the cushion (`praying.fbx` 0.4 → 2.0 s, scrubbed by the game) |
+  | 3.4, 6.2, 9.0 | three prostrations (*lạy*, *ngũ thể đầu địa*), 2.8 s each, the small bell (*chuông gia trì*) struck as each begins: palms to the forehead (0 – 0.45 s), down (0.45 – 1.35 s: the hips sit back towards the heels, the back bends, both hands go flat on the floor beside the head, palms down, forearms along the floor), forehead on the cushion (1.35 – 1.9 s), back up to kneeling with joined palms (1.9 – 2.6 s) |
+  | 11.9 – 13.3 | stands up (the same clip backwards), palms joined |
+  | 13.35 – 14.3 | a small closing bow (bend 0.42 rad, nod 0.25 rad) |
+  | 14.4 – 15.0 | the hands go back to the sides |
+
+  The pose is procedural on top of the kneeling clip: the hip joints swing back around the knees (the thighs
+  lean back 0.75 rad), the hips pitch forward about the hip joints (1.1 rad), the spine (0.7 rad) and neck/head
+  (0.45 rad) follow; then the forehead is brought onto the surface by measuring the head's own vertices (those
+  bound only to the head bone, at most 360) and pitching the hips a little more or less (Newton steps, ±0.4/0.5
+  rad), with a last up/down move of the body for what is left, so the big chibi head rests on the cushion
+  without sinking in. Both legs are solved again (two-bone IK) so the knees and feet stay where the clip put
+  them; the kneeling body is raised 2.5 cm on the cushion so the knees sink in only a little. The arms take the
+  incense rite's joined palms (`riteRig.ts`, raised to the forehead with its `brow` option), then a two-bone
+  IK puts the wrists 2.8 cm above the floor or cushion, 0.24 m either side of the middle line level with the
+  forehead, elbows out, and turns the hands palms down, fingers forward. The surface is the hall floor plus
+  the bowing cushion's dome (`BOW_CUSHION`: 0.3 m radius, 7.5 cm high). Walking off (keys, joystick, or a
+  click on the ground) ends it at once and the pose fades out over 0.35 s while the walk clip fades in; the
+  bell is not struck any more. Online, the `bow` event carries `p: 1`; other clients play the same sequence on
+  that visitor from their `bow` state and its time, with the bell before each prostration. Events without
+  the flag (older tabs) keep the standing `bowing.fbx` bows with the old sounds; older tabs show a new
+  visitor's prostration as those standing bows. The procedural figure approximates it (kneel, bend deep).
 - **The visitor**: `visitor_chibi` is used, else a generic `visitor` entry; without either, the procedural
   figure stays. The procedural figure is also shown while the model loads and if it fails. There is no
   model choice any more (the start screen and the ⚙️ menu offered "Nhân vật: Nam / Nữ / Chibi"); a choice

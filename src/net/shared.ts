@@ -24,6 +24,7 @@ import { remotes } from './remotes'
 import { knockMo, ringBell, softChime, soundLog, type SoundAt } from '../lib/audio'
 import { BURNER } from '../lib/layout'
 import { bundleStick, plantPoint } from '../lib/incenseRite'
+import { PROSTRATION_BELLS, PROSTRATION_END } from '../lib/prostration'
 import { RIVER, lanternPosition } from '../lib/river'
 import { HEART_SUTRA_WORDS } from '../lib/sutras'
 
@@ -243,7 +244,7 @@ export function applyEvent(i: string, ev: SharedEvent) {
       useShared.setState({ bellNonce: s.bellNonce + 1 })
       break
     case 'bow':
-      bow(i)
+      bow(i, ev.d.p === 1, toLocalTime(ev.at))
       break
     case 'chant':
       chant(i, ev.d)
@@ -258,11 +259,13 @@ export function clearShared() {
   useShared.setState({ lanterns: [], ribbons: [], incense: [] })
   for (const h of heldIncense.values()) clearTimeout(h.knock)
   heldIncense.clear()
+  prostrations.clear()
 }
 
 /** A player left the room: their chanting stops (their items stay until they expire). */
 export function playerLeft(i: string) {
   stopChant(i)
+  prostrations.delete(i)
 }
 
 // ---- sounds of other visitors' actions ----
@@ -288,10 +291,37 @@ export function remoteBell(strength: number, at: SoundAt) {
   return true
 }
 
-/** Three prostrations: the small altar bell, then the wooden fish once per bow (as activities.ts). */
-function bow(i: string) {
+/**
+ * Other visitors playing the full prostration (their `bow` event had `p: 1`): when it began (local ms, the
+ * Date.now() scale). RemotePlayers.tsx plays the sequence on them while they are in the 'bow' state.
+ */
+export const prostrations = new Map<string, number>()
+
+/** Is another visitor's 'bow' state the full prostration (not an older tab's standing bows)? */
+export function prostrating(i: string) {
+  const at = prostrations.get(i)
+  return at !== undefined && Date.now() - at < PROSTRATION_END * 1000 + 3000
+}
+
+/**
+ * Three prostrations. The full one (`full`, begun at local time `since`): the small bell before each, as in
+ * activities.ts, while they still bow. Older tabs' bows: the small altar bell, then the wooden fish once per bow.
+ */
+function bow(i: string, full: boolean, since: number) {
   const at = playerSpot(i)
   if (!at) return
+  if (full) {
+    prostrations.set(i, since)
+    for (const t of PROSTRATION_BELLS) {
+      const ms = since + t * 1000 - Date.now()
+      if (ms < 0) continue
+      setTimeout(() => {
+        if (prostrations.get(i) === since && remotes.get(i)?.anim === 'bow') remoteBell(0.4, playerSpot(i) ?? at)
+      }, ms)
+    }
+    return
+  }
+  prostrations.delete(i)
   remoteBell(0.5, at)
   for (let n = 0; n < 3; n++) setTimeout(() => knockMo(true, playerSpot(i) ?? at), 1500 + n * 3000)
 }

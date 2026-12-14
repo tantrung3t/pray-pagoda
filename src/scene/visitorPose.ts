@@ -3,6 +3,7 @@
 import type * as THREE from 'three'
 import type { MonkRig } from './npc/Monk'
 import { ritePose } from '../lib/incenseRite'
+import { prostrationPose } from '../lib/prostration'
 
 /** idle, walk, or one of the player actions (src/lib/player.ts) */
 export type VisitorAnim = 'idle' | 'walk' | 'pray' | 'bow' | 'sit' | 'crouch' | 'toss' | 'ring'
@@ -45,11 +46,13 @@ export function poseVisitor(rig: MonkRig, a: VisitorAnim, k: number, phase: numb
     armR = JOINED_R
     if (body) bend(body, ritePose(k).bend)
   } else if (a === 'bow') {
-    // three prostrations: bend deep, hands joined, lower the body
-    armL = JOINED_L
-    armR = JOINED_R
-    const c = Math.max(0, Math.sin(((k % 3) / 3) * Math.PI))
-    if (body) bend(body, c * 1.0, c * 0.35)
+    // the prostration (src/lib/prostration.ts): kneel (the body sinks), bend deep with the hands forward to
+    // the floor three times, stand, a small bow
+    const p = prostrationPose(k)
+    const kneel = (p.body - 0.4) / 1.6
+    armL = [JOINED_L[0] - 0.5 * p.hands, 0, JOINED_L[2] * (1 - p.hands)]
+    armR = [JOINED_R[0] - 0.5 * p.hands, 0, JOINED_R[2] * (1 - p.hands)]
+    if (body) bend(body, p.down * 1.3 + p.bend, kneel * 0.4 + p.down * 0.15)
   } else if (a === 'sit') {
     armL = [-0.95, 0, 0.55]
     armR = [-0.95, 0, -0.55]

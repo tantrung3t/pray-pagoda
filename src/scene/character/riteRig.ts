@@ -107,9 +107,10 @@ export class RiteRig {
 
   /**
    * Applies the rite's arm pose on top of the clip (and the body's bend, already applied). `plant`: the world
-   * point on the ash where the sticks go in. Expects up-to-date world matrices.
+   * point on the ash where the sticks go in. `brow` (0–1) raises the joined hands to the forehead instead of
+   * before the face (the prostration, no sticks). Expects up-to-date world matrices.
    */
-  apply(pose: RitePose, plant: THREE.Vector3 | null) {
+  apply(pose: RitePose, plant: THREE.Vector3 | null, brow = 0) {
     if (!this.ok || pose.arms <= 0) return
     const model = this.model
     // 1. palms joined around the sticks
@@ -126,6 +127,7 @@ export class RiteRig {
     const head = this.head!.getWorldPosition(new THREE.Vector3())
     const size = this.headTop ? this.headTop.getWorldPosition(_v).distanceTo(head) : 0.2
     const raised = head.clone().addScaledVector(fwd, 0.85 * size + 0.1).addScaledVector(up, -0.05 * size)
+    if (brow > 0) raised.lerp(_v.copy(head).addScaledVector(fwd, 0.75 * size + 0.05).addScaledVector(up, 0.45 * size), brow)
     const target = raised
     if (plant && pose.reach > 0) {
       const over = plant.clone()

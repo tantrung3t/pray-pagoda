@@ -1,6 +1,7 @@
 // Activity zones: when the player stands inside one, its actions are offered on screen.
 import * as THREE from 'three'
 import { RITE_STAND } from './incenseRite'
+import { BOW_SPOT, MAIN_BUDDHA, yawTowards } from './prostration'
 import { BELL_TOWER, BURNER, HALL, POND, WISH_FRONT, WISH_TREE } from './layout'
 import { DOCK } from './river'
 import { npcPositions, type NpcId } from './npcs'
@@ -45,7 +46,8 @@ export const ZONES: Zone[] = [
     icon: '🛕',
     radius: 3.2,
     center: () => ({ x: HALL.x, z: HALL.z - 0.6 }),
-    spot: { x: HALL.x, z: HALL.z - 0.3, yaw: Math.PI },
+    // on the bowing cushion, facing the main statue
+    spot: { ...BOW_SPOT, yaw: yawTowards(BOW_SPOT.x, BOW_SPOT.z, MAIN_BUDDHA.x, MAIN_BUDDHA.z) },
     actions: [
       { id: 'chant', label: 'Tụng kinh', icon: '📿' },
       { id: 'bow', label: 'Lạy Phật', icon: '🙏' },

@@ -13,6 +13,8 @@ import { assetUrl } from '../../lib/assetUrl'
 import type { IncenseHold } from './HeldIncense'
 import { ARM_BONE, RiteRig } from './riteRig'
 import { ritePose } from '../../lib/incenseRite'
+import { ProstrationRig } from './prostrationRig'
+import { fadePose, prostrationPose, type ProstrationPose } from '../../lib/prostration'
 
 /** Animation states used by the game. */
 export type AnimState = 'idle' | 'walk' | 'pray' | 'bow' | 'sit' | 'crouch' | 'toss' | 'ring' | 'talk' | 'sweep' | 'read'
@@ -306,7 +308,15 @@ export interface CharacterState {
    * point on the ash where the sticks go in. Plays praying.fbx at the rite's pace with the arms posed on top.
    */
   rite?: { t: number; plant: THREE.Vector3 | null }
+  /**
+   * the prostration before the Buddha (src/lib/prostration.ts), with `state` 'bow': `t` seconds into it. Plays
+   * praying.fbx at its pace (stand, kneel, stand) with the body, legs and arms posed on top (prostrationRig.ts).
+   */
+  prostrate?: { t: number }
 }
+
+/** How long the prostration's pose takes to fade out when the visitor walks off mid-way (s). */
+const PROSTRATION_FADE = 0.35
 
 /** Bones that carry the procedural bend and nod, and each one's share of it. */
 const BEND_BONES: [string, number][] = [
@@ -318,6 +328,9 @@ const NOD_BONES: [string, number][] = [
   ['Neck', 0.4],
   ['Head', 0.6],
 ]
+/** A bone's rotation (and, for the hips, position) as the clip left it, restored before the next frame. */
+type Saved = { bone: THREE.Object3D; q: THREE.Quaternion; p?: THREE.Vector3 }
+
 const _q = new THREE.Quaternion()
 const _qRoot = new THREE.Quaternion()
 const _qParent = new THREE.Quaternion()
@@ -438,14 +451,19 @@ function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: Chara
     const bend = pick(BEND_BONES)
     const nod = pick(NOD_BONES)
     // each tilted bone's rotation as the clip left it, saved before the tilt so the next frame can restore it
-    const clipPose = [...bend, ...nod].map(([bone]): { bone: THREE.Object3D; q: THREE.Quaternion } => ({ bone, q: new THREE.Quaternion() }))
+    const saved = (bone: THREE.Object3D): Saved => ({ bone, q: new THREE.Quaternion() })
+    const clipPose = [...bend, ...nod].map(([bone]) => saved(bone))
     // the incense rite's arms (built in the rest pose, before the mixer has run); its bones are restored too
     const rite = new RiteRig(object, asset.clips.pray)
-    const ritePose = [...clipPose, ...rite.bones.map((bone) => ({ bone, q: new THREE.Quaternion() }))]
-    return { bend, nod, clipPose, rite, ritePose }
+    const ritePose = [...clipPose, ...rite.bones.map(saved)]
+    // the prostration: hips (rotation and position), back, legs and arms, on top of the rite's arm bones
+    const pro = new ProstrationRig(object)
+    const proPose = [...ritePose, ...pro.bones.filter((b) => !ritePose.some((s) => s.bone === b)).map(saved)]
+    for (const s of proPose) if (s.bone === pro.hips) s.p = new THREE.Vector3()
+    return { bend, nod, clipPose, rite, ritePose, pro, proPose }
   }, [object, asset])
-  /** the clipPose whose bones carry last frame's tilt (null: none); tied to it so a new model is never restored from an old one */
-  const tilted = useRef<typeof pitchBones.clipPose | null>(null)
+  /** the saved bones that carry last frame's tilt (null: none); tied to them so a new model is never restored from an old one */
+  const tilted = useRef<Saved[] | null>(null)
   const current = useRef<AnimState | null>(null)
   useEffect(() => {
     // (re)start from scratch after mounting, e.g. after React StrictMode's test unmount
@@ -455,22 +473,36 @@ function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: Chara
     }
   }, [mixer])
 
-  /** whether the incense rite drove the 'pray' clip last frame */
+  /** whether the incense rite or the prostration drove the 'pray' clip last frame */
   const riteOn = useRef(false)
+  /** the prostration's last pose and its weight, fading out after the visitor walks off mid-way */
+  const proFade = useRef<{ pose: ProstrationPose | null; w: number }>({ pose: null, w: 0 })
 
   useFrame((_, dt) => {
     const st = getState()
     const { state, speed = 1, duration } = st
     const rite = st.rite && state === 'pray' && actions.pray && pitchBones.rite.ok ? ritePose(st.rite.t) : null
-    const bend = rite ? rite.bend : (st.bend ?? 0)
-    const nod = rite ? rite.nod : (st.nod ?? 0)
-    // entering or leaving the rite restarts the clip (the rite sets its time itself)
-    if (!!rite !== riteOn.current) {
-      riteOn.current = !!rite
+    const proOn = !!st.prostrate && state === 'bow' && !!actions.pray && pitchBones.pro.ok && pitchBones.rite.ok
+    // the prostration's pose, or what is left of it fading out after it was cut short
+    const fade = proFade.current
+    if (proOn) {
+      fade.pose = prostrationPose(st.prostrate!.t)
+      fade.w = 1
+    } else if (fade.pose) {
+      fade.w -= dt / PROSTRATION_FADE
+      if (fade.w <= 0 || state === 'bow' || state === 'pray') fade.pose = null
+    }
+    const pro = fade.pose ? (proOn ? fade.pose : fadePose(fade.pose, fade.w)) : null
+    const bend = rite ? rite.bend : pro ? pro.bend : (st.bend ?? 0)
+    const nod = rite ? rite.nod : pro ? pro.nod : (st.nod ?? 0)
+    // entering or leaving the rite or the prostration restarts the clip (they set its time themselves)
+    const scrub = !!rite || proOn
+    if (scrub !== riteOn.current) {
+      riteOn.current = scrub
       if (current.current === 'pray') current.current = null
     }
-    // fall back to a related clip when the exact one was not supplied
-    const resolved: AnimState = actions[state] ? state : (FALLBACK[state]?.find((f) => actions[f]) ?? (state === 'walk' || !actions.idle ? state : 'idle'))
+    // the prostration plays praying.fbx (kneel, hold, stand); otherwise fall back to a related clip when the exact one was not supplied
+    const resolved: AnimState = proOn ? 'pray' : actions[state] ? state : (FALLBACK[state]?.find((f) => actions[f]) ?? (state === 'walk' || !actions.idle ? state : 'idle'))
     if (resolved !== current.current) {
       const next = actions[resolved]
       const prev = current.current ? actions[current.current] : undefined
@@ -490,18 +522,25 @@ function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: Chara
     // animated value changes, so a constant track (the single-frame sitting pose of the reading novice,
     // a held arm pose) leaves the tilted rotation in place, and tilting it again would spin the bone.
     if (tilted.current) {
-      for (const { bone, q } of tilted.current) bone.quaternion.copy(q)
+      for (const { bone, q, p } of tilted.current) {
+        bone.quaternion.copy(q)
+        if (p) bone.position.copy(p)
+      }
       tilted.current = null
     }
-    if (rite && actions.pray) {
-      // praying.fbx scrubbed by the rite: kneel down, hold, stand up again
+    const scrubTo = rite ? rite.body : proOn ? pro!.body : null
+    if (scrubTo !== null && actions.pray) {
+      // praying.fbx scrubbed by the rite or the prostration: kneel down, hold, stand up again
       actions.pray.timeScale = 0
-      actions.pray.time = rite.body
+      actions.pray.time = scrubTo
     }
     mixer.update(dt)
-    if (bend || nod || rite) {
-      const saved = rite ? pitchBones.ritePose : pitchBones.clipPose
-      for (const { bone, q } of saved) q.copy(bone.quaternion)
+    if (bend || nod || rite || pro) {
+      const saved = pro ? pitchBones.proPose : rite ? pitchBones.ritePose : pitchBones.clipPose
+      for (const { bone, q, p } of saved) {
+        q.copy(bone.quaternion)
+        if (p) p.copy(bone.position)
+      }
       tilted.current = saved
       object.updateMatrixWorld(true)
       if (bend) addPitch(object, pitchBones.bend, bend)
@@ -509,6 +548,9 @@ function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: Chara
       if (rite) {
         object.updateMatrixWorld(true)
         pitchBones.rite.apply(rite, st.rite!.plant)
+      } else if (pro) {
+        object.updateMatrixWorld(true)
+        pitchBones.pro.apply(pro, pitchBones.rite)
       }
     }
     onPose?.(object)

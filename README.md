@@ -126,7 +126,7 @@ Object requests); the ping keeps the connection alive instead. `IDLE_HEARTBEAT` 
 | `wish` | `{s: slot 0–35, f: [x,y,z] thrown from, tree-local m}` | 1 per 5 s | 2 h, max 60 | the red ribbon flying from the thrower's hand onto the branch and its chime; **no text**: the wish and its signature never leave the browser, so another visitor's ribbon is plain cloth ("Lời nguyện của …" on click) |
 | `incense` | `{c: sticks 1–5, s?: 1}` | 1 per 5 s | 20 min (while burning), max 30 offerings | sent when the sticks are lit; with `s: 1` the sender plays the incense rite (raise, kneel, three bows, stand, plant) and the others play it too and plant the sticks 10 s later where the sender's hands put them (in front of where they stand), else 3.2 s later in a free slot; the sticks in the burner with smoke, burning down over the same 20 minutes; the wooden fish at the burner |
 | `bell` | `{}` | 1 per 2 s | no | the striker swings and the bell sways and rings, from the bell tower |
-| `bow` | `{}` | 1 per 5 s | no | the small altar bell and three wooden-fish knocks where the visitor bows |
+| `bow` | `{p?: 1}` | 1 per 5 s | no | with `p: 1` the sender plays the full prostration (kneel on the cushion, forehead and hands to the floor three times, stand, a small bow; 15 s) and the others play it too, with the small altar bell before each prostration; without it (older tabs) the standing bows, the small altar bell and three wooden-fish knocks |
 | `chant` | `{on, bpm 60–160, w: last word}` | 3, then 1 per s | no | the wooden fish at the chanter's tempo, one knock per word of the Heart Sutra (stops on `on:false`, when they leave or stop sitting) |
 
 - **Server**: the kind must be on the list (else `err unsupported`) and `d` is validated and clamped by

@@ -134,8 +134,11 @@ export interface EventData {
   incense: { c: number; s?: 1 }
   /** the big bell struck */
   bell: Record<string, never>
-  /** three prostrations at the altar (small bell and wooden fish) */
-  bow: Record<string, never>
+  /**
+   * three prostrations at the altar: `p: 1` when the sender plays the full prostration (src/lib/prostration.ts:
+   * kneel, forehead to the floor three times, the small bell before each); without it, the older standing bows
+   */
+  bow: { p?: 1 }
   /** sutra chanting started/changed (`on`, tempo, index of the last word knocked) or stopped */
   chant: { on: boolean; bpm: number; w: number }
 }
@@ -271,8 +274,9 @@ export function cleanEvent(k: EventKind, raw: unknown): EventData[EventKind] | n
       if (!isInt(d.c, 1, 5)) return null
       return d.s === 1 ? { c: d.c, s: 1 } : { c: d.c }
     case 'bell':
-    case 'bow':
       return {}
+    case 'bow':
+      return d.p === 1 ? { p: 1 } : {}
     case 'chant':
       if (typeof d.on !== 'boolean') return null
       return { on: d.on, bpm: Math.round(clampN(d.bpm, CHANT_BPM.min, CHANT_BPM.max, 100)), w: Math.round(clampN(d.w, -1, 5000, -1)) }
