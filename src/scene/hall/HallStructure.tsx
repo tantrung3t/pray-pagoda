@@ -1,8 +1,9 @@
 // The main hall's timber structure and fixed decoration: coffered ceiling, beams, the four interior
 // columns with their couplets, the carved arch (cua vong) before the altar, the horizontal board
-// (hoanh phi), the halo and silk drapes behind the statue, and the lacquer panels and round windows on
-// the side walls. Everything is static and placed in the hall floor's local coordinates, inside
-// MainHall, so StaticMerge bakes it into the hall's per-material batches.
+// (hoanh phi), the halo and silk drapes behind the statue, and the lacquer panels on the side walls
+// (the round windows are openings cut through the walls in MainHall). Everything is static and placed
+// in the hall floor's local coordinates, inside MainHall, so StaticMerge bakes it into the hall's
+// per-material batches.
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { ThreeElements } from '@react-three/fiber'
@@ -306,34 +307,10 @@ function Backdrop() {
   )
 }
 
-/** Round lattice window on the inside of a side wall (the outside has its own). */
-function InnerWindow({ r = 0.42 }: { r?: number }) {
-  return (
-    <group>
-      <mesh material={M.lacquer}>
-        <torusGeometry args={[r, 0.06, 8, 32]} />
-      </mesh>
-      <mesh position={[0, 0, -0.04]} material={M.darkWood}>
-        <circleGeometry args={[r, 32]} />
-      </mesh>
-      {[-2, -1, 0, 1, 2].map((i) => {
-        const half = Math.sqrt(Math.max(0, r * r - ((i * r) / 3) ** 2))
-        return (
-          <group key={i}>
-            <mesh position={[(i * r) / 3, 0, 0]} material={M.lacquer}>
-              <boxGeometry args={[0.03, half * 2, 0.04]} />
-            </mesh>
-            <mesh position={[0, (i * r) / 3, 0]} material={M.lacquer}>
-              <boxGeometry args={[half * 2, 0.03, 0.04]} />
-            </mesh>
-          </group>
-        )
-      })}
-    </group>
-  )
-}
-
-/** Side walls: a dark wooden dado, round windows (where the outer ones are) and lacquer paintings between them. */
+/**
+ * Side walls: a dark wooden dado and lacquer paintings between the round windows. The windows are
+ * openings through the wall, with their frames and lattice, built with the wall in MainHall.
+ */
 function SideWalls() {
   return (
     <group>
@@ -343,11 +320,6 @@ function SideWalls() {
           <mesh position={[0, 0.45, 0.015]} material={M.wood} receiveShadow>
             <boxGeometry args={[IN.front - IN.back, 0.9, 0.03]} />
           </mesh>
-          {[-3.35, -0.75, 1.85].map((z) => (
-            <group key={z} position={[s * z, 2.3, 0.04]}>
-              <InnerWindow />
-            </group>
-          ))}
           {[
             [-2.05, PANELS[s < 0 ? 1 : 0]],
             [0.55, PANELS[s < 0 ? 0 : 1]],

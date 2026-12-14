@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, type ThreeElements } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Roof } from './Roof'
 import { M, plaqueTexture, verticalTexture } from './materials'
@@ -124,26 +124,62 @@ function LatticeLeaf({ w, h }: { w: number; h: number }) {
   )
 }
 
-/** Round "moon" window with a wooden lattice, set into a wall facing +z. */
-function RoundWindow({ position, r = 0.45 }: { position: [number, number, number]; r?: number }) {
+/** A round opening in a wall: centre (x along the wall, y up from its foot) and radius. */
+type Hole = { x: number; y: number; r: number }
+
+const WALL_T = 0.3
+
+/**
+ * A wall slab w x h x t, centred on x and z and standing on y = 0, with round openings cut right
+ * through it. The extrusion's side faces line each opening, so it gets a plastered reveal across the
+ * wall's thickness. The plaster is mapped in world space (triplanar), so it needs no UVs and matches
+ * the box walls; the geometry carries only position, normal and uv, so StaticMerge batches it with
+ * them.
+ */
+function holedWallGeometry(w: number, h: number, t: number, holes: Hole[]) {
+  const shape = new THREE.Shape().moveTo(-w / 2, 0).lineTo(w / 2, 0).lineTo(w / 2, h).lineTo(-w / 2, h).closePath()
+  for (const { x, y, r } of holes) shape.holes.push(new THREE.Path().absarc(x, y, r, 0, Math.PI * 2, true))
+  // 16 curve segments give 32 points round each opening, matching the frame's torus
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 16 })
+  geo.translate(0, 0, -t / 2)
+  return geo
+}
+
+function HoledWall({ w, h, t = WALL_T, holes, ...props }: { w: number; h: number; t?: number; holes: Hole[] } & ThreeElements['mesh']) {
+  // keyed on the values, so an inline holes array does not rebuild the geometry
+  const key = JSON.stringify(holes)
+  const geo = useMemo(() => holedWallGeometry(w, h, t, holes), [w, h, t, key])
+  return <mesh geometry={geo} material={M.wall} castShadow receiveShadow {...props} />
+}
+
+/**
+ * Round "moon" window (cua so tron) in an opening through a wall facing +z, centred in the wall's
+ * thickness: a lacquered ring on each face covers the seam between plaster and reveal, and a single
+ * wooden lattice (song cua) sits in the middle of the opening, so the garden shows through it from
+ * inside and the hall from outside.
+ */
+function RoundWindow({ position, r = 0.45, t = WALL_T }: { position: [number, number, number]; r?: number; t?: number }) {
   return (
     <group position={position}>
-      <mesh material={M.lacquer}>
-        <torusGeometry args={[r, 0.06, 8, 32]} />
-      </mesh>
-      <mesh position={[0, 0, -0.06]} material={M.darkWood}>
-        <circleGeometry args={[r, 32]} />
-      </mesh>
-      {[-2, -1, 0, 1, 2].map((i) => (
-        <group key={i}>
-          <mesh position={[(i * r) / 3, 0, 0]} material={M.lacquer}>
-            <boxGeometry args={[0.03, Math.sqrt(Math.max(0, r * r - ((i * r) / 3) ** 2)) * 2, 0.04]} />
-          </mesh>
-          <mesh position={[0, (i * r) / 3, 0]} material={M.lacquer}>
-            <boxGeometry args={[Math.sqrt(Math.max(0, r * r - ((i * r) / 3) ** 2)) * 2, 0.03, 0.04]} />
-          </mesh>
-        </group>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[0, 0, (s * t) / 2]} material={M.lacquer}>
+          <torusGeometry args={[r, 0.06, 8, 32]} />
+        </mesh>
       ))}
+      {[-2, -1, 0, 1, 2].map((i) => {
+        // the bars run into the reveal, so no sky shows at their ends
+        const half = Math.sqrt(Math.max(0, r * r - ((i * r) / 3) ** 2)) + 0.01
+        return (
+          <group key={i}>
+            <mesh position={[(i * r) / 3, 0, 0]} material={M.lacquer}>
+              <boxGeometry args={[0.03, half * 2, 0.04]} />
+            </mesh>
+            <mesh position={[0, (i * r) / 3, 0]} material={M.lacquer}>
+              <boxGeometry args={[half * 2, 0.03, 0.04]} />
+            </mesh>
+          </group>
+        )
+      })}
     </group>
   )
 }
@@ -166,8 +202,8 @@ function EaveBracket({ position, length = 1.1, flip = false }: { position: [numb
   )
 }
 
-/** Wall with door openings. openings: [center x, width] */
-function WallWithDoors({ width, height, z, openings, doorHeight }: { width: number; height: number; z: number; openings: [number, number][]; doorHeight: number }) {
+/** Wall with door openings (openings: [center x, width]) and round windows cut through it. */
+function WallWithDoors({ width, height, z, openings, doorHeight, windows = [] }: { width: number; height: number; z: number; openings: [number, number][]; doorHeight: number; windows?: Hole[] }) {
   const pieces: { x: number; w: number }[] = []
   let cursor = -width / 2
   for (const [cx, w] of openings) {
@@ -178,10 +214,18 @@ function WallWithDoors({ width, height, z, openings, doorHeight }: { width: numb
   if (cursor < width / 2) pieces.push({ x: (cursor + width / 2) / 2, w: width / 2 - cursor })
   return (
     <group position={[0, 0, z]}>
-      {pieces.map((p, i) => (
-        <mesh key={i} position={[p.x, height / 2, 0]} material={M.wall} castShadow receiveShadow>
-          <boxGeometry args={[p.w, height, 0.3]} />
-        </mesh>
+      {pieces.map((p, i) => {
+        const holes = windows.filter((h) => Math.abs(h.x - p.x) < p.w / 2).map((h) => ({ ...h, x: h.x - p.x }))
+        return holes.length ? (
+          <HoledWall key={i} position={[p.x, 0, 0]} w={p.w} h={height} holes={holes} />
+        ) : (
+          <mesh key={i} position={[p.x, height / 2, 0]} material={M.wall} castShadow receiveShadow>
+            <boxGeometry args={[p.w, height, WALL_T]} />
+          </mesh>
+        )
+      })}
+      {windows.map((h) => (
+        <RoundWindow key={h.x} position={[h.x, h.y, 0]} r={h.r} />
       ))}
       {openings.map(([cx, w], i) => (
         <group key={i}>
@@ -215,6 +259,11 @@ function WallWithDoors({ width, height, z, openings, doorHeight }: { width: numb
   )
 }
 
+/** Round windows in the end bays of the front wall (x along the wall, y above the hall floor). */
+const FRONT_WINDOWS: Hole[] = [-6.4, 6.4].map((x) => ({ x, y: 2.2, r: 0.48 }))
+/** Round windows along each side wall, from the middle of the wall (z = -0.75 in hall coordinates). */
+const SIDE_WINDOWS: Hole[] = [-2.6, 0, 2.6].map((x) => ({ x, y: 2.3, r: 0.42 }))
+
 /** Main hall: two-tier roof, ochre walls, red lacquered columns. */
 export function MainHall({ position, children }: { position: [number, number, number]; children?: React.ReactNode }) {
   const W = 16
@@ -238,12 +287,16 @@ export function MainHall({ position, children }: { position: [number, number, nu
         <mesh position={[0, wallH / 2, -D / 2 + 0.15]} material={M.wall} castShadow receiveShadow>
           <boxGeometry args={[W - 1, wallH, 0.3]} />
         </mesh>
+        {/* side walls with their round windows cut through: the slab is built along x, then turned to run along z */}
         {[-1, 1].map((s) => (
-          <mesh key={s} position={[s * (W / 2 - 0.65), wallH / 2, -0.75]} material={M.wall} castShadow receiveShadow>
-            <boxGeometry args={[0.3, wallH, D - 1.5]} />
-          </mesh>
+          <group key={s} position={[s * (W / 2 - 0.65), 0, -0.75]} rotation={[0, Math.PI / 2, 0]}>
+            <HoledWall w={D - 1.5} h={wallH} holes={SIDE_WINDOWS} />
+            {SIDE_WINDOWS.map((h) => (
+              <RoundWindow key={h.x} position={[h.x, h.y, 0]} r={h.r} />
+            ))}
+          </group>
         ))}
-        <WallWithDoors width={W - 1} height={wallH} z={D / 2 - 1.5} doorHeight={3} openings={[[-4.05, 1.7], [0, 2.4], [4.05, 1.7]]} />
+        <WallWithDoors width={W - 1} height={wallH} z={D / 2 - 1.5} doorHeight={3} openings={[[-4.05, 1.7], [0, 2.4], [4.05, 1.7]]} windows={FRONT_WINDOWS} />
         {/* stone plinth along the foot of the walls */}
         <mesh position={[0, 0.2, D / 2 - 1.5 + 0.17]} material={M.stonePlain} receiveShadow>
           <boxGeometry args={[W - 1, 0.4, 0.06]} />
@@ -252,17 +305,6 @@ export function MainHall({ position, children }: { position: [number, number, nu
           <mesh key={`p${s}`} position={[s * (W / 2 - 0.47), 0.2, -0.75]} material={M.stonePlain} receiveShadow>
             <boxGeometry args={[0.06, 0.4, D - 1.5]} />
           </mesh>
-        ))}
-        {/* round lattice windows in the end bays and on the side walls */}
-        {[-6.4, 6.4].map((x) => (
-          <RoundWindow key={x} position={[x, 2.2, D / 2 - 1.5 + 0.16]} r={0.48} />
-        ))}
-        {[-1, 1].map((s) => (
-          <group key={`w${s}`} position={[s * (W / 2 - 0.48), 2.3, -0.75]} rotation={[0, (s * Math.PI) / 2, 0]}>
-            {[-2.6, 0, 2.6].map((z) => (
-              <RoundWindow key={z} position={[z, 0, 0]} r={0.42} />
-            ))}
-          </group>
         ))}
         {/* tie beams from each veranda column back to the wall, with brackets out to the eave purlin */}
         {colXs.map((x) => (
