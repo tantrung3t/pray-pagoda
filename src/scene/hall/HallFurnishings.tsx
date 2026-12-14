@@ -2,11 +2,12 @@
 // bell beside the bowing spot (their strikers tap in time with the sounds), the hanging lanterns and
 // silk banners, the side altars and a light incense haze. Static pieces use the
 // hall's shared materials so StaticMerge batches them; moving pieces are marked `dynamic`.
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, type ThreeElements } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { M } from '../materials'
+import { QuanAmModel } from '../buddha/BuddhaModel'
 import { lampLevel } from '../LampLights'
 import { onSound, type SoundAt } from '../../lib/audio'
 import { player } from '../../lib/player'
@@ -245,10 +246,10 @@ function Banners() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// side altars with placeholder statues
+// side altars: the Quan Am statue model, and a placeholder for Dia Tang
 
 /**
- * Stand-in for a Bodhisattva statue (Quan Am, Dia Tang) of the right size: a plain cylinder on a gilt
+ * Stand-in for a Bodhisattva statue (Dia Tang) of the right size: a plain cylinder on a gilt
  * lotus base. It is a placeholder until a statue model (GLB, like buddha.glb) is supplied; replace
  * this component's body with the model, standing on y = 0 and about 1.2 m tall.
  */
@@ -301,7 +302,13 @@ function SideAltars() {
             <mesh position={[0, SIDE_TOP + 0.27, -0.3]} material={hallGold}>
               <boxGeometry args={[0.94, 0.02, 0.54]} />
             </mesh>
-            <BodhisattvaPlaceholder name={a.name} position={[0, SIDE_TOP + 0.28, -0.3]} />
+            {a.name === 'Quan Âm' ? (
+              <Suspense fallback={null}>
+                <QuanAmModel position={[0, SIDE_TOP + 0.28, -0.3]} />
+              </Suspense>
+            ) : (
+              <BodhisattvaPlaceholder name={a.name} position={[0, SIDE_TOP + 0.28, -0.3]} />
+            )}
             {/* offerings: incense bowl, a pair of candlesticks, a lotus vase and a cup of water */}
             <IncenseBowl position={[0, SIDE_TOP + 0.03, 0.3]} scale={0.55} />
             {[-1, 1].map((s) => (
