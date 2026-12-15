@@ -65,7 +65,11 @@ browser ──WebSocket /api/room?room=N──▶ Worker (worker/index.ts) ─�
 - **Rooms** are Durable Objects named `room-1` … `room-20`, up to 10 players each. The client tries
   `room-1`; a full room accepts the socket, answers `{"t":"full"}` and closes it (code 4000), and the client
   goes straight on to the next room. Room numbers are chosen by the client, so no lobby round trip is
-  needed to join.
+  needed to join. Only players who have joined fill a room; see "Limits and validation" for the caps on
+  sockets that have not joined yet.
+- **Origin check**: the Worker refuses (403) a WebSocket upgrade whose `Origin` header is not the production
+  host (`pray-pagoda.arizone-app.workers.dev`), or `localhost` / `127.0.0.1` on any port. Requests without
+  an `Origin` (scripts, not browsers) are let through. Add hosts to `ALLOWED_HOSTS` in `worker/index.ts`.
 - **WebSocket Hibernation API**: `ctx.acceptWebSocket`, `webSocketMessage`, `webSocketClose`. Each
   player's state (name, look, position, animation, rate-limit counters) lives in its socket attachment
   (`serializeAttachment` / `deserializeAttachment`), so an idle room can be evicted from memory while its
@@ -79,6 +83,11 @@ browser ──WebSocket /api/room?room=N──▶ Worker (worker/index.ts) ─�
 - **Ping**: every 5 s, only while the tab is visible, the client sends the text `ping`. The room has
   `setWebSocketAutoResponse(ping → pong)`, so Cloudflare answers without waking the object (an idle room
   keeps hibernating). The round trip is shown next to the head count, e.g. "• 3 người · 45 ms".
+- **Alarm**: each room has one Durable Object alarm with two jobs. It closes sockets that never sent `join`
+  (15 s after they connected) and silent players (checked every 5 minutes while anyone is connected), so
+  the sweep never depends on a client sending a message; and it deletes an empty room's shared items (see
+  "Storage" below). Each run works out when it is next needed; a room with no sockets and nothing to
+  delete has no alarm.
 - **PagodaLobby** keeps one number per room (written when someone joins or leaves, and every 5 minutes while
   a room is active) for "Đang có N người trong chùa" on the start screen (`GET /api/presence`). Entries older
   than 15 minutes are ignored, so the count can be a little low when everyone in a room has been idle a
@@ -88,7 +97,9 @@ browser ──WebSocket /api/room?room=N──▶ Worker (worker/index.ts) ─�
 
 Version 2 only added messages (`e`, and `now`/`ev` in `welcome`), so the server still accepts version 1
 clients (`MIN_PROTOCOL_VERSION`); they ignore what they do not know. A version the server does not know
-is answered with `err version` and closed (4001); the client then waits for the update notice.
+older than that is answered with `err version` and closed (4001); the client then waits for the update
+notice. A version newer than the server's (a client from a deploy that is still rolling out) is answered
+with `err server_old` and closed (4004); the client says nothing and retries with its usual back-off.
 
 Client → server:
 
@@ -109,8 +120,8 @@ Server → client:
 | `{"t":"s","i":id,…state}` | another player's state, relayed at once (no batching) |
 | `{"t":"c","i":id,"m":text,"at":ms}` | chat, to everyone including the sender (who thus sees the masked text) |
 | `{"t":"e","i":id,"k","e","at":ms,"n":name,"d"}` | another player's action, relayed at once to everyone but the sender, with the server time `at` |
-| `{"t":"full","room":n}` | room full, socket is closed (4000) |
-| `{"t":"err","c":code,"m":text}` | `rate`, `long`, `empty`, `bad`, `version`, `unsupported`; `m` is Vietnamese and shown in the chat log |
+| `{"t":"full","room":n}` | room full (or too many sockets waiting to join, or from one address), socket is closed (4000) |
+| `{"t":"err","c":code,"m":text}` | `rate`, `long`, `empty`, `bad`, `version`, `server_old`, `unsupported`; `m` is Vietnamese and shown in the chat log (except `server_old`) |
 
 Sending: state only when it changed, at most ~8 per second while moving, an animation change at once.
 There is no periodic repeat of an unchanged state: WebSocket delivery is reliable and ordered, so the last
@@ -136,8 +147,8 @@ Object requests); the ping keeps the connection alive instead. `IDLE_HEARTBEAT` 
 - **Storage**: lanterns, ribbons and incense are kept as one compact JSON list per kind in the room's
   SQLite-backed `ctx.storage.kv` (`ev:lantern`, `ev:wish`, `ev:incense`), so they survive hibernation and
   restarts. Expired entries are pruned when a list is read, the lists are capped, and there is one storage
-  write per event. When the last visitor leaves, an alarm deletes all three lists 20 minutes later unless
-  someone came back. An entry holds only the kind, event id, server time, the sender's display name and
+  write per event. When the last visitor leaves, the room notes the time (`emptySince`) and its alarm
+  deletes all three lists 20 minutes later unless someone came back. An entry holds only the kind, event id, server time, the sender's display name and
   `d`.
 - **Bodies**: the poses (praying with incense, bowing, kneeling at the landing, tossing a ribbon, ringing
   the bell, sitting) already travel in the state messages (`a`, `k`).
@@ -160,9 +171,17 @@ Object requests); the ping keeps the connection alive instead. `IDLE_HEARTBEAT` 
   matches with `***`. Clients render all chat as plain text, never HTML.
 - Positions are clamped to the play area (`PLAY_AREA` in `src/lib/navigation.ts`, mirrored as `NET_AREA`
   in `src/net/protocol.ts`), yaw is normalised.
+- Positions (`s`): a token bucket of 6, refilled at 10 per second per socket (the client sends at most ~8
+  per second). Excess updates are not relayed but still recorded, so a late joiner sees the latest
+  position; the socket stays open.
 - Messages over 1 KB close the socket (1009); more than 30 messages per second (1008) or 8 malformed
-  messages (1008) close it too. A socket that does not `join` within 15 s, or sends nothing (not even a ping)
-  for 5 minutes, is closed.
+  messages (1008) close it too. A socket that does not `join` within 15 s (4003), or sends nothing (not even
+  a ping) for 5 minutes (4002), is closed by the sweep, which runs on every new connection, on messages
+  and from the room's alarm.
+- Sockets that have not joined yet do not count towards the 10 players, but a room accepts at most 20 of
+  them at a time, and at most 5 open sockets from one address (`CF-Connecting-IP`, kept only as a short
+  hash in the socket attachment; generous because of carrier-grade NAT). Over either cap the socket gets
+  `full` like a full room. `join` checks the player count again, for visitors who arrive together.
 
 ### Client (`src/net/`, `src/scene/RemotePlayers.tsx`, `src/ui/Chat.tsx`)
 
@@ -202,7 +221,8 @@ Open the page in two browser windows (e.g. one private) with different names.
 Every message a client sends wakes its room and counts towards the Durable Object request allowance
 (Cloudflare bills incoming WebSocket messages at a reduced ratio); messages the server sends do not. One
 walking player sends ~8 messages per second, an idle one none, and pings are answered without waking the
-room. Check the current Free plan limits in the Cloudflare dashboard if rooms are busy for many hours a day.
+room. A room's alarm adds one request 15 s after a socket connects and one every 5 minutes while anyone is
+connected. Check the current Free plan limits in the Cloudflare dashboard if rooms are busy for many hours a day.
 
 ## Graphics quality
 

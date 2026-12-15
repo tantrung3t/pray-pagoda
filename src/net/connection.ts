@@ -9,12 +9,12 @@
 // - The visitor's actions (lanterns, ribbons, incense, bell, bows, chanting) are shared with sendEvent();
 //   other visitors' actions are handed to ./shared.
 import {
+  CLOSE_VERSION,
   EVENT_RULES,
   MAX_ROOMS,
   PING,
   PONG,
   PROTOCOL_VERSION,
-  ROOM_CAPACITY,
   cleanName,
   newEventId,
   packLook,
@@ -156,7 +156,7 @@ function open() {
     const wasOnline = welcomed
     reset(wanted ? 'connecting' : 'solo')
     if (!wanted) return
-    if (e.code === 4001) {
+    if (e.code === CLOSE_VERSION) {
       // protocol version mismatch: a newer build is deployed; the update notice will offer a reload
       wanted = false
       set({ status: 'offline' })
@@ -266,6 +266,9 @@ function handle(m: ServerMessage, arrival = Date.now()) {
       break
     }
     case 'err':
+      // the server is older than this client (a deploy rolling out): the close that follows is retried
+      // with the usual back-off, so there is nothing to tell the visitor
+      if (m.c === 'server_old') break
       pushLog({ id: null, name: '', text: m.m, at: Date.now() })
       set({ logOpen: true })
       break
@@ -384,4 +387,3 @@ export function sendEvent<K extends EventKind>(k: K, d: EventData[K], e = newEve
   return true
 }
 
-export const ROOM_SIZE = ROOM_CAPACITY

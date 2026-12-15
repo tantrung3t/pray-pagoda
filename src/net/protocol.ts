@@ -12,6 +12,15 @@ export const PROTOCOL_VERSION = 2
  */
 export const MIN_PROTOCOL_VERSION = 1
 
+/**
+ * WebSocket close codes the server uses (4000–4999 are application codes). A client treats CLOSE_VERSION as
+ * final (it must reload); every other close is retried.
+ */
+export const CLOSE_FULL = 4000
+export const CLOSE_VERSION = 4001
+/** the client is newer than the server: retried with the usual back-off */
+export const CLOSE_SERVER_OLD = 4004
+
 /** Players per room; the next visitor is sent on to the next room. */
 export const ROOM_CAPACITY = 10
 /** Rooms are `room-1` … `room-MAX_ROOMS`. */
@@ -194,7 +203,11 @@ export type ServerMessage =
   | { t: 'full'; room: number }
   | { t: 'err'; c: ErrorCode; m: string }
 
-export type ErrorCode = 'rate' | 'long' | 'empty' | 'bad' | 'version' | 'unsupported'
+/**
+ * `version`: the client is older than the server accepts (it should reload); `server_old`: the client is newer
+ * than the server (a deploy is still rolling out), so it should simply try again a little later.
+ */
+export type ErrorCode = 'rate' | 'long' | 'empty' | 'bad' | 'version' | 'server_old' | 'unsupported'
 
 /** Server error texts are shown to the user as they are, so they are Vietnamese. */
 export const ERROR_TEXT: Record<ErrorCode, string> = {
@@ -203,6 +216,7 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   empty: 'Tin nhắn trống.',
   bad: 'Tin nhắn không hợp lệ.',
   version: 'Phiên bản đã cũ, xin tải lại trang.',
+  server_old: 'Máy chủ đang được cập nhật, xin thử lại sau ít phút.',
   unsupported: 'Chức năng này chưa có.',
 }
 
