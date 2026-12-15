@@ -11,7 +11,18 @@ import { QuanAmModel } from '../buddha/BuddhaModel'
 import { lampLevel } from '../LampLights'
 import { onSound, type SoundAt } from '../../lib/audio'
 import { player } from '../../lib/player'
-import { BELL_STAND, HALL_CEILING, HALL_LANTERNS, MO_STAND, SIDE_ALTARS, SIDE_ALTAR_SIZE, local } from '../../lib/hallLayout'
+import {
+  BELL_STAND,
+  BOW_CUSHION_PLACE,
+  BOW_SPOT,
+  CUSHION_PROFILE,
+  HALL_CEILING,
+  HALL_LANTERNS,
+  MO_STAND,
+  SIDE_ALTARS,
+  SIDE_ALTAR_SIZE,
+  local,
+} from '../../lib/hallLayout'
 import { HALL } from '../../lib/layout'
 import { atlasColor, BANNER, CARPET, paint, toRegion } from './hallAtlas'
 import { hallArt, hallBronze, hallGold, lanternPaper } from './hallMaterials'
@@ -20,17 +31,18 @@ import { lathe } from './lathe'
 import { Candlestick, candleFlameY, IncenseBowl, INCENSE_TIPS, LotusVase, WaterCup } from './Offerings'
 
 const H = HALL_CEILING
-/** where the bowing visitor kneels, hall-local */
-export const BOW_SPOT = local(0, -12.3)
+/** where the bowing visitor stands, hall-local */
+const BOW = local(BOW_SPOT.x, BOW_SPOT.z)
+const BOW_CUSHION = local(BOW_CUSHION_PLACE.x, BOW_CUSHION_PLACE.z)
 
 // ---------------------------------------------------------------------------------------------
 // carpet and cushions
 
-const cushionGeom = paint(lathe([[0.001, 0], [0.24, 0], [0.27, 0.018], [0.275, 0.038], [0.26, 0.058], [0.2, 0.07], [0.001, 0.074]], 18), 'cushion')
+const cushionGeom = paint(lathe(CUSHION_PROFILE, 18), 'cushion')
 
 function CarpetAndCushions() {
   const front = 3.78
-  const back = BOW_SPOT[1] - 0.6
+  const back = BOW[1] - 0.6
   const n = 4
   const seg = (front - back) / n
   const carpet = useMemo(() => toRegion(new THREE.PlaneGeometry(1.6, seg).rotateX(-Math.PI / 2), CARPET), [seg])
@@ -42,7 +54,13 @@ function CarpetAndCushions() {
         <mesh key={i} geometry={carpet} position={[0, 0.016, front - seg * (i + 0.5)]} material={hallArt} receiveShadow />
       ))}
       {/* the visitor kneels on this one */}
-      <mesh geometry={cushionGeom} position={[0, 0.016, BOW_SPOT[1] - 0.25]} scale={[1.1, 0.8, 1.1]} material={hallArt} receiveShadow />
+      <mesh
+        geometry={cushionGeom}
+        position={[BOW_CUSHION[0], BOW_CUSHION_PLACE.y, BOW_CUSHION[1]]}
+        scale={[BOW_CUSHION_PLACE.scaleXZ, BOW_CUSHION_PLACE.scaleY, BOW_CUSHION_PLACE.scaleXZ]}
+        material={hallArt}
+        receiveShadow
+      />
       {blocks.map(([x, z]) => (
         <mesh key={`${x},${z}`} geometry={cushionGeom} position={[x, 0, z]} material={hallArt} receiveShadow />
       ))}

@@ -4,16 +4,21 @@
 // and geometry shared by the local player, the other visitors (multiplayer) and the sounds, so every client
 // plays the same sequence.
 import { HALL } from './layout'
+import { BOW_CUSHION_PLACE, CUSHION_PROFILE } from './hallLayout'
 
 /** The main Buddha statue on the back altar, world (x, z): the hall's altar at z -15.2, the statue 0.5 m behind its front. */
 export const MAIN_BUDDHA = { x: HALL.x, z: HALL.z - 3.7 }
-/** Where the visitor stands to bow (and to chant), world (x, z): on the runner, just behind the bowing cushion. */
-export const BOW_SPOT = { x: HALL.x, z: HALL.z - 0.3 }
 /**
- * The bowing cushion (bồ đoàn) in front of BOW_SPOT, as HallFurnishings.tsx places it: centre (world x, z),
- * radius and height of its top above the hall floor at the centre (m). The knees and the forehead rest on it.
+ * The bowing cushion in front of the bowing spot (BOW_SPOT in hallLayout.ts), as HallFurnishings.tsx places
+ * it: centre (world x, z), radius and height of its top above the hall floor at the centre (m). The knees and
+ * the forehead rest on it.
  */
-export const BOW_CUSHION = { x: HALL.x, z: HALL.z - 0.55, r: 0.3, top: 0.075 }
+const BOW_CUSHION = {
+  x: BOW_CUSHION_PLACE.x,
+  z: BOW_CUSHION_PLACE.z,
+  r: Math.max(...CUSHION_PROFILE.map(([r]) => r)) * BOW_CUSHION_PLACE.scaleXZ,
+  top: BOW_CUSHION_PLACE.y + Math.max(...CUSHION_PROFILE.map(([, y]) => y)) * BOW_CUSHION_PLACE.scaleY,
+}
 
 /** Yaw (0 = +z) from (x, z) towards (tx, tz). */
 export const yawTowards = (x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, tz - z)

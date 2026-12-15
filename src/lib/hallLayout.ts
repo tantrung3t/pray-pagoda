@@ -22,6 +22,17 @@ export const SIDE_ALTARS = [
 ] as const
 export const SIDE_ALTAR_SIZE = { w: 2.0, d: 1.2 }
 
+/** Where the visitor stands to bow and to chant (world x, z): on the runner, just behind the bowing cushion. */
+export const BOW_SPOT = { x: HALL.x, z: HALL.z - 0.3 }
+/** Profile of a meditation cushion (bồ đoàn), [radius, height] from the bottom up (m), turned on a lathe. */
+export const CUSHION_PROFILE: [r: number, y: number][] = [[0.001, 0], [0.24, 0], [0.27, 0.018], [0.275, 0.038], [0.26, 0.058], [0.2, 0.07], [0.001, 0.074]]
+/**
+ * The bowing cushion in front of BOW_SPOT, on which the visitor kneels and rests the forehead: centre (world
+ * x, z), lift above the hall floor (it lies on the runner) and the scale of CUSHION_PROFILE (wider and flatter
+ * than the other cushions).
+ */
+export const BOW_CUSHION_PLACE = { x: BOW_SPOT.x, z: BOW_SPOT.z - 0.25, y: 0.016, scaleXZ: 1.1, scaleY: 0.8 }
+
 /** Ritual instruments beside the bowing spot: the wooden fish (mo) on the left, the bowl bell (chuong gia tri) on the right. */
 export const MO_STAND = { x: -1.9, z: -12.7 }
 export const BELL_STAND = { x: 1.9, z: -12.7 }

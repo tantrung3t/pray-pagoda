@@ -1,7 +1,8 @@
 // Activity zones: when the player stands inside one, its actions are offered on screen.
 import * as THREE from 'three'
 import { RITE_STAND } from './incenseRite'
-import { BOW_SPOT, MAIN_BUDDHA, yawTowards } from './prostration'
+import { BOW_SPOT } from './hallLayout'
+import { MAIN_BUDDHA, yawTowards } from './prostration'
 import { BELL_TOWER, BURNER, HALL, POND, WISH_FRONT, WISH_TREE } from './layout'
 import { DOCK } from './river'
 import { npcPositions, type NpcId } from './npcs'
