@@ -5,6 +5,7 @@ import { Roof } from './Roof'
 import { M, plaqueTexture, verticalTexture } from './materials'
 import { onGroundClick } from './groundClick'
 import { lampLevel, lanternGlowMaterial } from './LampLights'
+import { FRONT_WINDOWS, HALL_WALL_T, SIDE_WALL_Z, SIDE_WINDOWS } from '../lib/hallLayout'
 
 export function Column({ position, height, radius = 0.17, material = M.lacquer }: { position: [number, number, number]; height: number; radius?: number; material?: THREE.Material }) {
   return (
@@ -127,7 +128,7 @@ function LatticeLeaf({ w, h }: { w: number; h: number }) {
 /** A round opening in a wall: centre (x along the wall, y up from its foot) and radius. */
 type Hole = { x: number; y: number; r: number }
 
-const WALL_T = 0.3
+const WALL_T = HALL_WALL_T
 
 /**
  * A wall slab w x h x t, centred on x and z and standing on y = 0, with round openings cut right
@@ -259,10 +260,6 @@ function WallWithDoors({ width, height, z, openings, doorHeight, windows = [] }:
   )
 }
 
-/** Round windows in the end bays of the front wall (x along the wall, y above the hall floor). */
-const FRONT_WINDOWS: Hole[] = [-6.4, 6.4].map((x) => ({ x, y: 2.2, r: 0.48 }))
-/** Round windows along each side wall, from the middle of the wall (z = -0.75 in hall coordinates). */
-const SIDE_WINDOWS: Hole[] = [-2.6, 0, 2.6].map((x) => ({ x, y: 2.3, r: 0.42 }))
 
 /** Main hall: two-tier roof, ochre walls, red lacquered columns. */
 export function MainHall({ position, children }: { position: [number, number, number]; children?: React.ReactNode }) {
@@ -289,7 +286,7 @@ export function MainHall({ position, children }: { position: [number, number, nu
         </mesh>
         {/* side walls with their round windows cut through: the slab is built along x, then turned to run along z */}
         {[-1, 1].map((s) => (
-          <group key={s} position={[s * (W / 2 - 0.65), 0, -0.75]} rotation={[0, Math.PI / 2, 0]}>
+          <group key={s} position={[s * (W / 2 - 0.65), 0, SIDE_WALL_Z]} rotation={[0, Math.PI / 2, 0]}>
             <HoledWall w={D - 1.5} h={wallH} holes={SIDE_WINDOWS} />
             {SIDE_WINDOWS.map((h) => (
               <RoundWindow key={h.x} position={[h.x, h.y, 0]} r={h.r} />

@@ -299,6 +299,8 @@ export function DayNightEnvironment() {
       s.position.copy(player.pos).addScaledVector(dir, 60)
       s.color.copy(night ? tmpA.set('#9fb4ff') : sunColor)
       s.intensity = night ? 1.05 * world.night : intensity * 1.05 * horizonFade
+      world.sunLight = night ? 0 : intensity * horizonFade
+      world.sunColor.copy(sunColor)
     }
     if (hemi.current) {
       // daytime fill: cool skylight from above, warm light bounced off the courtyard from below;

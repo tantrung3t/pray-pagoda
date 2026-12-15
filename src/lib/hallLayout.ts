@@ -37,3 +37,39 @@ export const HALL_LANTERNS: [x: number, z: number][] = [
 
 /** World to hall-floor local coordinates (MainHall's children are placed relative to its floor). */
 export const local = (x: number, z: number): [number, number] => [x - HALL.x, z - HALL.z]
+
+/** Thickness of the hall's walls. */
+export const HALL_WALL_T = 0.3
+
+/** Round windows in the end bays of the front wall: x along the wall, y above the hall floor. */
+export const FRONT_WINDOWS = [-6.4, 6.4].map((x) => ({ x, y: 2.2, r: 0.48 }))
+/** Round windows along each side wall: x from the middle of the wall (z = -0.75 in hall coordinates). */
+export const SIDE_WINDOWS = [-2.6, 0, 2.6].map((x) => ({ x, y: 2.3, r: 0.42 }))
+/** Middle of the side walls along z, in hall coordinates. */
+export const SIDE_WALL_Z = -0.75
+
+export interface HallWindow {
+  /** centre of the opening, in the middle of the wall's thickness (world coordinates) */
+  c: [x: number, y: number, z: number]
+  /** outward normal of the wall (horizontal) */
+  n: [x: number, z: number]
+  r: number
+}
+
+/** Every round window of the hall in world coordinates (for the sunlight falling through them). */
+export const HALL_WINDOWS: HallWindow[] = [
+  ...[-1, 1].flatMap((s) =>
+    SIDE_WINDOWS.map((w): HallWindow => ({ c: [HALL.x + s * 7.35, HALL.floorY + w.y, HALL.z + SIDE_WALL_Z - w.x], n: [s, 0], r: w.r })),
+  ),
+  ...FRONT_WINDOWS.map((w): HallWindow => ({ c: [HALL.x + w.x, HALL.floorY + w.y, HALL.z + 4], n: [0, 1], r: w.r })),
+]
+
+/** The hall's interior box in world coordinates: inner faces of the walls, the floor and the ceiling. */
+export const HALL_INTERIOR = {
+  minX: HALL.x - 7.2,
+  maxX: HALL.x + 7.2,
+  minZ: HALL.z - 5.2,
+  maxZ: HALL.z + 3.85,
+  floor: HALL.floorY,
+  ceiling: HALL.floorY + HALL_CEILING,
+}

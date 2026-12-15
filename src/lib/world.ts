@@ -15,6 +15,9 @@ export const world = {
   moonFull: 1,
   /** 0 = lamps off, 1 = lamps fully lit; they come on at dusk, before `night` rises */
   lamps: 0,
+  /** colour and intensity of the direct sunlight (0 at night), as given to the sun light */
+  sunColor: new THREE.Color('#ffffff'),
+  sunLight: 0,
 }
 
 export type TimeMode = 'auto' | 'dawn' | 'day' | 'dusk' | 'night'

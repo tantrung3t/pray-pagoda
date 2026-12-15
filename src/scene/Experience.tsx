@@ -22,6 +22,7 @@ import { QUALITY } from '../lib/quality'
 import { MainHall, Gate, BoundaryWall, StoneLantern } from './Architecture'
 import { Altar } from './Altar'
 import { HallInterior } from './hall/HallInterior'
+import { WindowSunlight } from './hall/WindowSunlight'
 import { IncenseBurner } from './IncenseBurner'
 import { LotusPond } from './LotusPond'
 import { BellTower } from './BellTower'
@@ -116,6 +117,8 @@ export function Experience() {
           <StoneLantern key={`${x},${z}`} position={[x, 0, z]} />
         ))}
       </StaticMerge>
+      {/* sunlight through the main hall's round windows: lattice patches, shafts and dust */}
+      <WindowSunlight />
       <IncenseBurner position={[0, 0, -1.5]} />
       <StaticMerge>
         <BellTower position={[-13, 0, 2]} />
