@@ -1,7 +1,7 @@
 # Model credits
 
-All models in this folder come from [Poly Haven](https://polyhaven.com) and are licensed **CC0 1.0** (public domain).
-They were simplified and compressed (meshopt geometry, KTX2 textures; normal maps and small props at 512 px). The jacaranda's millions of individual leaflets were replaced by large crossed foliage cards textured with leaf clusters composed from its own leaf atlas.
+The vegetation and rock models in this folder (table below) come from [Poly Haven](https://polyhaven.com) and are
+licensed **CC0 1.0** (public domain); the statues at the end do not. The Poly Haven models were simplified and compressed (meshopt geometry, KTX2 textures; normal maps and small props at 512 px). The jacaranda's millions of individual leaflets were replaced by large crossed foliage cards textured with leaf clusters composed from its own leaf atlas.
 
 The jacaranda's leaf atlas has its transparent texels filled with the colour of the nearest leaves
 (push-pull), so texture filtering and mipmaps never blend leaf edges with black (dark fringes). Its wood
@@ -21,4 +21,8 @@ simplified wood and no textures of their own: the app gives them the full model'
 
 `public/textures/waternormals.jpg` is from the three.js examples (MIT licence).
 
-`buddha.glb` is the project owner's own model (patinated bronze seated Buddha); recompressed from Draco to meshopt.
+## Statues (not from Poly Haven)
+
+- `buddha.glb` is the project owner's own model (patinated bronze seated Buddha); recompressed from Draco to meshopt.
+- `quan_am.glb` and `quan_am_lod1.glb` (the Quan Âm statue; `lod1` has half the triangles, for medium and low
+  quality): source and licence not documented yet.

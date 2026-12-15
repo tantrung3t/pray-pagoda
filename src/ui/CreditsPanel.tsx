@@ -32,7 +32,8 @@ export function CreditsPanel({ onClose }: { onClose: () => void }) {
           <li>
             <strong>Nhân vật và chuyển động</strong>
             <span>
-              Khung xương, nhân vật khách và các động tác từ <A href="https://www.mixamo.com/">Adobe Mixamo</A>.
+              Nhân vật khách và chú tiểu được dựng riêng cho dự án; khung xương và các động tác từ{' '}
+              <A href="https://www.mixamo.com/">Adobe Mixamo</A>.
             </span>
           </li>
           <li>
@@ -56,6 +57,14 @@ export function CreditsPanel({ onClose }: { onClose: () => void }) {
           <li>
             <strong>Tượng Phật</strong>
             <span>Mô hình do chủ dự án tự dựng.</span>
+          </li>
+          {/* TODO: credit the Quan Âm statue (public/models/quan_am*.glb) once its source and licence are known */}
+          <li>
+            <strong>Phông chữ</strong>
+            <span>
+              <A href="https://fonts.google.com/noto/specimen/Noto+Serif">Noto Serif</A> (© The Noto Project Authors), giấy phép{' '}
+              <A href="https://openfontlicense.org">SIL Open Font License 1.1</A>.
+            </span>
           </li>
           <li>
             <strong>Chữ Hán trên hoành phi, câu đối</strong>
