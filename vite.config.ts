@@ -1,8 +1,8 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { execSync } from 'node:child_process'
-import { assetVersions } from './build/assetVersions'
+import { assetVersions } from './build/assetVersions.ts'
 
 /** Short commit hash of the build, shown in the settings menu (Cloudflare's build images also provide it). */
 function buildCommit() {
@@ -18,6 +18,26 @@ const BUILD_TIME = new Date().toISOString()
 /** Identifies this build; the running page compares it with /version.json to tell whether a newer one is deployed. */
 const BUILD_ID = `${BUILD_COMMIT}-${BUILD_TIME}`
 
+/**
+ * three's KTX2Loader locates its default Basis transcoder with `new URL('../libs/basis/…', import.meta.url)`,
+ * which makes Vite emit a hashed copy of it (~585 KB) into dist/assets. The app loads the copy in
+ * public/basis instead (setTranscoderPath in src/scene/pbr.ts, versioned and cached at runtime), so point
+ * those defaults at that copy too and ship the transcoder only once.
+ */
+function ktx2PublicTranscoder(): Plugin {
+  const BUNDLED = /new URL\(\s*'\.\.\/libs\/basis\/(basis_transcoder\.(?:wasm|js))',\s*import\.meta\.url\s*\)\.toString\(\)/g
+  return {
+    name: 'ktx2-public-transcoder',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!/three[\\/]examples[\\/]jsm[\\/]loaders[\\/]KTX2Loader\.js$/.test(id)) return
+      const out = code.replace(BUNDLED, (_, file: string) => JSON.stringify(`/basis/${file}`))
+      if (out === code) this.warn('KTX2Loader no longer locates its transcoder with new URL(); check ktx2PublicTranscoder')
+      return out
+    },
+  }
+}
+
 export default defineConfig({
   define: {
     __BUILD_COMMIT__: JSON.stringify(BUILD_COMMIT),
@@ -26,6 +46,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    ktx2PublicTranscoder(),
     assetVersions(),
     {
       // /version.json names the deployed build (served with no-cache, never cached by the service worker)
@@ -70,8 +91,9 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         // index.html is NOT precached: a precached page would always start the previous build
         globPatterns: ['**/*.{js,css,woff2}'],
-        // the transcoder in public/basis is loaded with a version query and cached at runtime
-        globIgnores: ['basis/**'],
+        // the transcoder in public/basis is loaded with a version query and cached at runtime; debug-only
+        // chunks (r3f-perf for `?perf`, see build.rolldownOptions) are only fetched when asked for
+        globIgnores: ['basis/**', 'assets/debug-*.js'],
         navigateFallback: null,
         // the scene chunk embeds the physics engine's WebAssembly
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -124,5 +146,11 @@ export default defineConfig({
   build: {
     // the physics engine embeds its WebAssembly (~2 MB), so the scene chunk is large by design
     chunkSizeWarningLimit: 3600,
+    rolldownOptions: {
+      output: {
+        // debug-only chunks get a "debug-" prefix, so the service worker does not precache them
+        chunkFileNames: (chunk) => (chunk.facadeModuleId?.includes('/node_modules/r3f-perf/') ? 'assets/debug-perf-[hash].js' : 'assets/[name]-[hash].js'),
+      },
+    },
   },
 })
