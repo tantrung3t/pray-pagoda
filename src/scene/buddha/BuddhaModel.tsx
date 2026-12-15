@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree, type ThreeElements } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -42,6 +42,9 @@ export function StatueModel({ url, height, nightDim = 0, ...props }: { url: stri
     const center = box.getCenter(new THREE.Vector3())
     return { object, scale, offset: new THREE.Vector3(-center.x, -box.min.y, -center.z), materials }
   }, [scene, gl, height])
+  // the clones are this statue's own (e.g. replaced when the quality setting swaps the Quan Am model);
+  // their textures belong to the cached glTF and stay
+  useEffect(() => () => materials.forEach((m) => m.dispose()), [materials])
   useFrame(() => {
     if (!nightDim) return
     const k = 0.8 * (1 - world.night * nightDim)

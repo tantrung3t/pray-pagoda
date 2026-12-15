@@ -49,18 +49,19 @@ export function SutraPanel() {
 
   useEffect(() => {
     if (!playing) return
+    // the sounds are played here, not in a state updater (StrictMode runs updaters twice)
     const id = setInterval(() => {
-      setIdx((i) => {
-        const n = i + 1
-        if (n >= flat.length) {
-          setPlaying(false)
-          ringBell(0.8)
-          return -1
-        }
-        // knock the wooden fish on every word, accent the first word of each line
-        knockMo(flat[n].wi === 0)
-        return n
-      })
+      const n = idxRef.current + 1
+      idxRef.current = n < flat.length ? n : -1
+      if (n >= flat.length) {
+        setIdx(-1)
+        setPlaying(false)
+        ringBell(0.8)
+        return
+      }
+      // knock the wooden fish on every word, accent the first word of each line
+      knockMo(flat[n].wi === 0)
+      setIdx(n)
     }, 60000 / bpm)
     return () => clearInterval(id)
   }, [playing, bpm, flat])

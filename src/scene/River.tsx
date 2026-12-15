@@ -170,6 +170,8 @@ function FlowerLanternMesh({ at, color: colorKey, seed, text }: { at: number; co
       flame: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.4, 0.8), toneMapped: false, transparent: true }),
     }
   }, [colorKey])
+  // materials made here are not disposed by R3F (the shared glow texture stays)
+  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats])
   const pos = useMemo(() => ({ x: 0, z: 0 }), [])
 
   useFrame(({ clock }) => {

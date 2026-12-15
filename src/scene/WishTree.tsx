@@ -111,6 +111,15 @@ function Ribbon({ point, seed, wish }: { point: THREE.Vector3; seed: number; wis
     () => (wish?.text ? new THREE.MeshStandardMaterial({ map: wishTexture(wish.text), roughness: 0.8, side: THREE.DoubleSide }) : plainCloth),
     [wish?.text],
   )
+  // a wish's own material and canvas texture are freed with the ribbon (the plain cloth is shared)
+  useEffect(
+    () => () => {
+      if (material === plainCloth) return
+      material.map?.dispose()
+      material.dispose()
+    },
+    [material],
+  )
   // the flight starts in front of the tree, at chest height of a visitor
   const start = useMemo(() => (wish?.from ? new THREE.Vector3(...wish.from) : FRONT.clone().multiplyScalar(3.4).setY(1.4)), [wish?.from])
   const apex = useMemo(() => point.clone().lerp(start, 0.4).setY(point.y + 1.3), [point.x, point.y, point.z, start])

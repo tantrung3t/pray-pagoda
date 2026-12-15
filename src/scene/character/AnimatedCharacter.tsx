@@ -470,8 +470,11 @@ function SkinnedCharacter({ spec, asset, getState, tint, onPose }: { spec: Chara
     current.current = null
     return () => {
       mixer.stopAllAction()
+      // release the mixer's bindings and cached actions (a remote visitor who left); an action played again
+      // after StrictMode's test unmount is bound anew
+      mixer.uncacheRoot(object)
     }
-  }, [mixer])
+  }, [mixer, object])
 
   /** whether the incense rite or the prostration drove the 'pray' clip last frame */
   const riteOn = useRef(false)

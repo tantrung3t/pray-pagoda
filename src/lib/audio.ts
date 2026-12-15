@@ -2,8 +2,7 @@
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let ambienceStarted = false
-let birdTimer: number | undefined
-let chimeTimer: number | undefined
+let muted = false
 let isDay = () => true
 
 function ac() {
@@ -99,9 +98,11 @@ export function onSound(fn: SoundListener) {
   return () => void soundListeners.delete(fn)
 }
 
-export function setMuted(muted: boolean) {
+export function setMuted(m: boolean) {
   ac()
+  muted = m
   master!.gain.setTargetAtTime(muted ? 0 : 0.9, ctx!.currentTime, 0.15)
+  updateWaterTimer()
 }
 
 /** Temple bell: a sum of inharmonic partials with slow decay. */
@@ -201,7 +202,7 @@ export function startAmbience(dayFn: () => boolean) {
 
   // distant wind chimes now and then
   const chimes = () => {
-    chimeTimer = window.setTimeout(() => {
+    window.setTimeout(() => {
       windChimes(isDay() ? 1 : 0.6)
       chimes()
     }, (isDay() ? 14000 : 24000) + Math.random() * 20000)
@@ -209,18 +210,13 @@ export function startAmbience(dayFn: () => boolean) {
   chimes()
 
   const schedule = () => {
-    birdTimer = window.setTimeout(() => {
+    window.setTimeout(() => {
       if (isDay()) chirp()
       else cricket()
       schedule()
     }, 2500 + Math.random() * 6000)
   }
   schedule()
-}
-
-export function stopAmbience() {
-  if (birdTimer) clearTimeout(birdTimer)
-  if (chimeTimer) clearTimeout(chimeTimer)
 }
 
 function chirp() {
@@ -273,6 +269,20 @@ function cricket() {
 }
 
 let waterGain: GainNode | null = null
+/** moves the water's band-pass filters (the bubbles); null when the water is not started */
+let waterStep: (() => void) | null = null
+let waterTimer: number | undefined
+let waterLevel = 0
+
+/** The bubbling only changes while it can be heard: sound on, tab visible and the visitor near the water. */
+function updateWaterTimer() {
+  const run = !!waterStep && !muted && waterLevel > 0.001 && document.visibilityState === 'visible'
+  if (run && waterTimer === undefined) waterTimer = window.setInterval(waterStep!, 55)
+  else if (!run && waterTimer !== undefined) {
+    clearInterval(waterTimer)
+    waterTimer = undefined
+  }
+}
 
 /**
  * Babbling water from the pond waterfall: white noise through several narrow
@@ -314,7 +324,7 @@ function startWater() {
   }
   src.start()
 
-  window.setInterval(() => {
+  waterStep = () => {
     const t = c.currentTime
     for (const b of bands) {
       if (Math.random() < 0.55) {
@@ -322,14 +332,18 @@ function startWater() {
         b.g.gain.setTargetAtTime(0.2 + Math.random() * 0.9, t, 0.02)
       }
     }
-  }, 55)
+  }
+  document.addEventListener('visibilitychange', updateWaterTimer)
+  updateWaterTimer()
 }
 
 /** 0..1 proximity to the waterfall or river. */
 export function setWaterProximity(p: number) {
   if (!waterGain) return
   // silent away from the water, rising as the visitor approaches
-  waterGain.gain.setTargetAtTime(0.16 * p * p, waterGain.context.currentTime, 0.4)
+  waterLevel = 0.16 * p * p
+  waterGain.gain.setTargetAtTime(waterLevel, waterGain.context.currentTime, 0.4)
+  updateWaterTimer()
 }
 
 /** Small, bright chime (wind-bell like) for releasing a lantern or hanging a wish. */
