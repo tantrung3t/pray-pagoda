@@ -73,8 +73,8 @@ Models:
   hands held in the pose `praying.fbx` has 3.7 s in (standing, not kneeling; no gestures). It walks with `walking.fbx`
   (`walkSpeed` 1.55 m/s, as on `visitor_male`; the abbot's 0.5 m/s plays it at about 0.32x).
 - **Retired player models**: the male and female visitors below ("Nam", "Nữ") are no longer used: every
-  player is the chibi. Their files (`visitor_male.glb`, `visitor_female.glb`) are still in
-  `public/characters/` but nothing in the manifest refers to them any more; the notes are kept for reference
+  player is the chibi. Their files (`visitor_male.glb`, `visitor_female.glb`) were removed from
+  `public/characters/` (they are in the git history up to commit f44c222); the notes are kept for reference
   (the abbot is built on the male visitor's body).
 - **Visitor, male** (retired; `visitor_male.glb`, formerly the player character "Nam"): the user's rigged Mixamo body
   (naked, T-pose, 65 `mixamorig*` bones) dressed in Blender (headless, scripts outside the repository) in
@@ -289,9 +289,9 @@ Models:
   `walkSpeed` (m/s, default 0.97 x height, i.e. 1.6 m/s at 1.65 m) is the ground speed the walk clip
   covers at normal playback, used to keep the steps in sync with the movement. Measure it on the model:
   play the in-place clip and take the backward speed of the planted foot (toe) while it is on the ground.
-  The current `walking.fbx` gives 1.55 m/s on `visitor_male` (0.91 x height) and 1.40 m/s on
-  `visitor_female` (0.875 x height), set in the manifest; at the player's 2.3 m/s the clip then plays at
-  1.48x / 1.64x. The abbot uses 1.55 m/s (the same body as `visitor_male`).
+  The current `walking.fbx` gave 1.55 m/s on the retired `visitor_male` (0.91 x height) and 1.40 m/s on
+  `visitor_female` (0.875 x height); at the player's 2.3 m/s the clip then played at 1.48x / 1.64x. The
+  abbot uses 1.55 m/s (the same body as `visitor_male`), the chibi 1.54 m/s.
 - `.glb` files work too, and one `.glb` may hold several clips: write `"file.glb#clipName"`.
 
 How the clips are played:
